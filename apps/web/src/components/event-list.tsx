@@ -17,11 +17,11 @@ export function EventList({
 }) {
   return (
     <div>
-      <p className="px-4 py-2 text-xs text-neutral-600" aria-live="polite">
-        {error ? <span className="text-red-600">{error}</span> : loading ? "Loading…" : `${events.length} ${events.length === 1 ? "event" : "events"}`}
+      <p className="px-4 py-2 text-xs text-neutral-600 dark:text-neutral-400" aria-live="polite">
+        {error ? <span className="text-red-600 dark:text-red-400">{error}</span> : loading ? "Loading…" : `${events.length} ${events.length === 1 ? "event" : "events"}`}
       </p>
       {!loading && !error && events.length === 0 && (
-        <p className="px-4 pb-4 text-sm text-neutral-600">No events match. Try widening the filters or moving the map.</p>
+        <p className="px-4 pb-4 text-sm text-neutral-600 dark:text-neutral-400">No events match. Try widening the filters or moving the map.</p>
       )}
       <ul className="divide-y border-t">
         {events.map((e) => {
@@ -33,7 +33,7 @@ export function EventList({
                 onClick={() => onSelect(e)}
                 aria-current={e.id === selectedId}
                 data-testid="event-row"
-                className={`block w-full px-4 py-3 text-left hover:bg-neutral-50 ${e.id === selectedId ? "bg-neutral-100" : ""}`}
+                className={`block w-full px-4 py-3 text-left hover:bg-neutral-50 dark:hover:bg-neutral-800 ${e.id === selectedId ? "bg-neutral-100 dark:bg-neutral-800" : ""}`}
               >
                 <span className="flex items-start gap-2">
                   <span
@@ -42,7 +42,7 @@ export function EventList({
                   />
                   <span className="min-w-0">
                     <span className="block truncate text-sm font-medium">{e.title}</span>
-                    <span className="block text-xs text-neutral-600">
+                    <span className="block text-xs text-neutral-600 dark:text-neutral-400">
                       {formatWhen(e.startsAt)}
                       {e.venueName ? ` · ${e.venueName}` : ""}
                       {price ? ` · ${price}` : ""}

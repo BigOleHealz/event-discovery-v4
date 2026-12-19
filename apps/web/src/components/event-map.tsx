@@ -111,7 +111,7 @@ function Discovery({ mapEnabled, geocode }: { mapEnabled: boolean; geocode?: Geo
 
   return (
     <div className="flex h-full min-h-0 flex-col md:flex-row">
-      <aside className="order-2 flex h-[48%] min-h-0 shrink-0 flex-col border-t bg-white md:order-1 md:h-full md:w-96 md:border-r md:border-t-0">
+      <aside className="order-2 flex h-[48%] min-h-0 shrink-0 flex-col border-t bg-white dark:bg-neutral-900 md:order-1 md:h-full md:w-96 md:border-r md:border-t-0">
         <button
           type="button"
           className="flex items-center justify-between border-b px-4 py-2 text-sm font-medium md:hidden"
@@ -338,7 +338,7 @@ function Legend() {
 
 function NoKeyNotice() {
   return (
-    <div className="flex h-full items-center justify-center bg-neutral-100 p-6">
+    <div className="flex h-full items-center justify-center bg-neutral-100 p-6 dark:bg-neutral-800">
       <p className="max-w-sm rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
         Set <code>NEXT_PUBLIC_GOOGLE_MAPS_API_KEY</code> in <code>.env</code> to see the map. Filters and the event list
         still work, showing events within {LIST_ONLY_RADIUS_KM} km of Philadelphia.
