@@ -20,7 +20,7 @@ export const SEED_SOURCES = [
 
 /** Real Philadelphia venues with approximate coordinates. */
 export const SEED_VENUES = {
-  undergroundArts: { name: "Underground Arts", address: "1200 Callowhill St", lat: 39.9603, lng: -75.158 },
+  undergroundArts: { name: "Underground Arts", address: "1200 Callowhill St", lat: 39.9591, lng: -75.1582 },
   johnnyBrendas: { name: "Johnny Brenda's", address: "1201 N Frankford Ave", lat: 39.9688, lng: -75.1345 },
   unionTransfer: { name: "Union Transfer", address: "1026 Spring Garden St", lat: 39.9617, lng: -75.1549 },
   fillmore: { name: "The Fillmore Philadelphia", address: "29 E Allen St", lat: 39.9658, lng: -75.135 },

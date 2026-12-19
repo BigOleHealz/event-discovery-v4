@@ -3,14 +3,13 @@
 services:
   - type: cron
     name: event-discovery-ingest
-    runtime: node
+    # Docker, because pages that need JavaScript are rendered in headless Chromium.
+    runtime: docker
+    dockerfilePath: ./apps/worker/Dockerfile
+    dockerContext: .
     # 09:00 UTC = 4 AM (EST) / 5 AM (EDT) in Philadelphia.
     schedule: "0 9 * * *"
-    buildCommand: corepack enable && pnpm install --frozen-lockfile --filter "@event-discovery/worker..."
-    startCommand: pnpm worker
     envVars:
-      - key: NODE_VERSION
-        value: "22"
       - key: DATABASE_URL
         sync: false
       # "false" when DATABASE_URL is a pooled (PgBouncer / Neon pooled) URL.

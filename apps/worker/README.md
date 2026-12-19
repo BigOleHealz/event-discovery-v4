@@ -1,7 +1,8 @@
 # Ingestion worker
 
 Pulls upcoming Philadelphia events from the enabled sources, places them on the map and stores them.
-Runs as a Render cron job (`render.yaml` at the repo root), never on Vercel.
+Runs as a Render cron job (`render.yaml` at the repo root, built from `apps/worker/Dockerfile`, which
+includes Chromium), never on Vercel.
 
 ```bash
 pnpm worker                              # every enabled source that has an adapter
@@ -22,6 +23,7 @@ Each run also records `last_run_at`, `last_status` and `last_event_count` on the
 | `phila-gov-calendars` | Reads the city's consumer-facing public Google Calendars (Special Events, Parks & Rec, LOVE Park, the Oval, Ring It On, Juneteenth, Black History Month; list in the adapter) as iCal and expands repeats. `config.discover: true` re-lists them from api.phila.gov, which refuses some cloud IPs | nothing |
 | `free-library` | Free Library RSS feeds (all events + author events) | nothing |
 | `jsonld-venues` | Reads schema.org `Event` JSON-LD from each page in `src/sources/philly-venues.ts` | nothing |
+| `axs-venues`, `etix-venues`, `ensemble-arts` | Pages whose listings need JavaScript (`src/sources/philly-rendered.ts`): rendered in headless Chromium, then JSON-LD if the rendered page has it, otherwise Claude (Haiku 5.5) extracts the events from the page text | Chromium (the Docker image has it); `ANTHROPIC_API_KEY` for pages without JSON-LD |
 
 Eventbrite, DICE, Luma and Visit Philadelphia have no adapter on purpose, pending a decision on their terms.
 To turn a source off, set `enabled = false` on its `sources` row. Adapter settings (feeds, calendar
@@ -42,7 +44,14 @@ patterns, venue list, search radius) can be overridden per deploy through `sourc
    When sources overlap, the higher-priority one owns the fields (Ticketmaster, then venue sites, then
    city and library feeds) and the others only fill gaps.
 
-Crawled pages (`jsonld-venues`) honour robots.txt. Every host is rate-limited (1 request/second by default,
+**Rendered pages.** The browser skips images, fonts and media, waits for the network to settle, and
+can wait for a selector or click a "load more" button (`waitFor`, `loadMore` on the venue entry). The
+page text sent to Claude keeps links as `[text](url)`; extracted events whose titles aren't on the page
+are dropped. We chose our own extraction call over Stagehand: these are list pages that need no
+clicking, so Stagehand's act/observe isn't needed, and this avoids a second browser driver.
+Locally, set `CHROMIUM_EXECUTABLE_PATH` if Playwright's own Chromium isn't installed.
+
+Crawled and rendered pages honour robots.txt. Every host is rate-limited (1 request/second by default,
 4/second for Ticketmaster's 5/second limit) and requests carry an honest user agent. Descriptions are
 cut to a short excerpt, not stored in full.
 
@@ -50,4 +59,5 @@ cut to a short excerpt, not stored in full.
 
 `pnpm --filter @event-discovery/worker test`. Parser tests run on fixtures in `test/fixtures`.
 `test/store.test.ts` needs `DATABASE_URL` pointing at a migrated and seeded database (CI provides one)
-and is skipped otherwise.
+and is skipped otherwise. The headless-browser tests in `test/rendered.test.ts` run with
+`RUN_BROWSER_TESTS=1` and a Chromium.

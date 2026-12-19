@@ -44,16 +44,12 @@ export const jsonldVenues: SourceAdapter = {
 /** schema.org Event nodes on a page → our shape. Exported for tests. */
 export function eventsFromHtml(html: string, pageUrl: string, venue: VenuePage): NormalizedEvent[] {
   const out: NormalizedEvent[] = [];
-  const seen = new Set<string>();
   for (const node of extractJsonLd(html)) {
     if (!isEventNode(node)) continue;
     const e = normalizeJsonLdEvent(node, pageUrl, venue);
-    if (e && !seen.has(e.externalId)) {
-      seen.add(e.externalId);
-      out.push(e);
-    }
+    if (e) out.push(e);
   }
-  return out;
+  return uniqueByPerformance(out);
 }
 
 export function normalizeJsonLdEvent(node: Record<string, unknown>, pageUrl: string, venue: VenuePage): NormalizedEvent | null {
@@ -79,7 +75,7 @@ export function normalizeJsonLdEvent(node: Record<string, unknown>, pageUrl: str
   // A place with only a name ("Black Box") is usually a room at the venue. Only a place
   // with its own address or coordinates counts as somewhere else.
   const atVenue = !place || (!place.address && place.lat == null) || place.name?.toLowerCase() === venue.name.toLowerCase();
-  const externalId = url && url !== pageUrl ? url : `${pageUrl}#${hash(`${title}|${startsAt.toISOString()}`)}`;
+  const externalId = eventExternalId(url, pageUrl, title, startsAt);
   return {
     sourceId: "jsonld-venues",
     externalId,
@@ -167,6 +163,35 @@ function categoryFromType(node: Record<string, unknown>): CategoryId | undefined
 
 function isOnline(name: string) {
   return /^(online|virtual|zoom|tba|tbd)$/i.test(name.trim());
+}
+
+/** Stable id for an event found on a venue page: its own URL when it has one. */
+export function eventExternalId(url: string | undefined, pageUrl: string, title: string, startsAt: Date) {
+  if (url && url !== pageUrl) return url;
+  return `${pageUrl}#${hash(`${title}|${startsAt.toISOString()}`)}`;
+}
+
+/**
+ * Venues often link every performance of a show to one show page. Where a page's events share a
+ * URL but start at different times, add the start time to their ids so the performances stay
+ * separate events; exact repeats are dropped.
+ */
+export function uniqueByPerformance(events: NormalizedEvent[]): NormalizedEvent[] {
+  const starts = new Map<string, Set<number>>();
+  for (const e of events) {
+    const set = starts.get(e.externalId) ?? new Set<number>();
+    set.add(e.startsAt.getTime());
+    starts.set(e.externalId, set);
+  }
+  const seen = new Set<string>();
+  const out: NormalizedEvent[] = [];
+  for (const e of events) {
+    const id = starts.get(e.externalId)!.size > 1 ? `${e.externalId}#${e.startsAt.toISOString()}` : e.externalId;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push(id === e.externalId ? e : { ...e, externalId: id });
+  }
+  return out;
 }
 
 function hash(s: string) {

@@ -30,6 +30,10 @@ export type RequestOptions = {
 export interface HttpClient {
   text(url: string, opts?: RequestOptions): Promise<string>;
   json<T = unknown>(url: string, opts?: RequestOptions): Promise<T>;
+  /** Whether robots.txt lets us fetch `url`. For tools that fetch on their own, like a headless browser. */
+  allowedByRobots(url: string, signal?: AbortSignal): Promise<boolean>;
+  /** Wait for this host's rate-limit slot. For tools that fetch on their own. */
+  waitForSlot(url: string, signal?: AbortSignal): Promise<void>;
 }
 
 type Options = {
@@ -60,16 +64,19 @@ export function createHttpClient(options: Options = {}): HttpClient {
     if (at > now) await sleep(at - now, signal);
   }
 
+  async function allowedByRobots(url: string, signal?: AbortSignal) {
+    const u = new URL(url);
+    let check = robots.get(u.host);
+    if (!check) {
+      check = loadRobots(u, signal);
+      robots.set(u.host, check);
+    }
+    return (await check)(u.pathname + u.search);
+  }
+
   async function raw(url: string, opts: RequestOptions, accept: string): Promise<Response> {
     const u = new URL(url);
-    if (opts.respectRobots) {
-      let check = robots.get(u.host);
-      if (!check) {
-        check = loadRobots(u, opts.signal);
-        robots.set(u.host, check);
-      }
-      if (!(await check)(u.pathname + u.search)) throw new RobotsDisallowedError(url);
-    }
+    if (opts.respectRobots && !(await allowedByRobots(url, opts.signal))) throw new RobotsDisallowedError(url);
 
     for (let attempt = 0; ; attempt++) {
       await throttle(u.host, opts.signal);
@@ -114,6 +121,8 @@ export function createHttpClient(options: Options = {}): HttpClient {
   }
 
   return {
+    allowedByRobots,
+    waitForSlot: (url, signal) => throttle(new URL(url).host, signal),
     async text(url, opts = {}) {
       return (await raw(url, opts, "text/html,application/xhtml+xml,application/xml,text/calendar,*/*;q=0.8")).text();
     },

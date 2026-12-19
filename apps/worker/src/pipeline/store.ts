@@ -2,7 +2,7 @@ import { and, type Database, eq, schema, sql, toPoint } from "@event-discovery/d
 import type { CategoryId } from "@event-discovery/db/categories";
 import type { NormalizedEvent } from "@event-discovery/db/types";
 import { normalizeTitle, titleSimilarity } from "../lib/text";
-import { type Geocoder, inServiceArea } from "./geocode";
+import { distanceKm, type Geocoder, inServiceArea } from "./geocode";
 
 const { events, eventSources, venues } = schema;
 
@@ -227,4 +227,39 @@ async function ownsEvent(db: Database, eventId: string, sourceId: string): Promi
     .where(eq(eventSources.eventId, eventId));
   links.sort((a, b) => priority(a.sourceId) - priority(b.sourceId) || a.firstSeenAt.getTime() - b.firstSeenAt.getTime());
   return links[0]?.sourceId === sourceId;
+}
+
+/**
+ * Geocode every venue that has an address again and move it (and its events) when the
+ * result is more than `minMoveMeters` away. For fixing hand-entered coordinates once a
+ * geocoding key is available. Returns how many venues moved.
+ */
+export async function regeocodeVenues(db: Database, geocode: Geocoder, log: (m: string) => void, minMoveMeters = 25): Promise<number> {
+  const rows = await db
+    .select({
+      id: venues.id,
+      name: venues.name,
+      address: venues.address,
+      city: venues.city,
+      region: venues.region,
+      lat: sql<number | null>`ST_Y(${venues.location})`,
+      lng: sql<number | null>`ST_X(${venues.location})`,
+    })
+    .from(venues)
+    .where(sql`${venues.address} is not null`);
+  let moved = 0;
+  for (const v of rows) {
+    const query = [v.name, v.address, v.city ?? "Philadelphia", v.region ?? "PA"].join(", ");
+    const point = await geocode(query).catch((err: Error) => (log(`geocode failed for "${query}": ${err.message}`), null));
+    if (!point) continue;
+    const meters = v.lat != null && v.lng != null ? distanceKm(v.lat, v.lng, point.lat, point.lng) * 1000 : Infinity;
+    if (meters < minMoveMeters) continue;
+    await db.transaction(async (tx) => {
+      await tx.update(venues).set({ location: toPoint(point.lng, point.lat) as never, geocodedAt: new Date() }).where(eq(venues.id, v.id));
+      await tx.update(events).set({ location: toPoint(point.lng, point.lat) as never }).where(eq(events.venueId, v.id));
+    });
+    log(`moved ${v.name} (${v.address}) by ${Number.isFinite(meters) ? Math.round(meters) : "?"} m`);
+    moved++;
+  }
+  return moved;
 }
