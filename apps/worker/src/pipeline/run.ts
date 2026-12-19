@@ -1,0 +1,112 @@
+import { type Database, eq, schema } from "@event-discovery/db";
+import type { CategoryId } from "@event-discovery/db/categories";
+import { type NormalizedEvent, normalizedEventSchema } from "@event-discovery/db/types";
+import type { AdapterContext, SourceAdapter, SourceRow } from "../adapters/types";
+import { SourceSkipped } from "../adapters/types";
+import { categorizeByRules, categorizeWithLlm } from "./categorize";
+import type { VenueResolver } from "./store";
+import { upsertEvent } from "./store";
+
+export type SourceReport = {
+  sourceId: string;
+  status: "ok" | "empty" | "skipped" | "error";
+  message?: string;
+  fetched: number;
+  invalid: number;
+  outOfWindow: number;
+  noLocation: number;
+  inserted: number;
+  updated: number;
+  merged: number;
+  llmCategorized: number;
+  ms: number;
+};
+
+export type RunOptions = {
+  db: Database | null;
+  ctx: AdapterContext;
+  resolveVenue: VenueResolver | null;
+  dryRun: boolean;
+};
+
+/** Fetch one source, normalise, categorise, place on the map and store. Never throws. */
+export async function runSource(adapter: SourceAdapter, source: SourceRow, opts: RunOptions): Promise<SourceReport> {
+  const started = Date.now();
+  const report: SourceReport = {
+    sourceId: source.id, status: "ok", fetched: 0, invalid: 0, outOfWindow: 0, noLocation: 0,
+    inserted: 0, updated: 0, merged: 0, llmCategorized: 0, ms: 0,
+  };
+  const log = (m: string) => opts.ctx.log(`[${source.id}] ${m}`);
+  const ctx = { ...opts.ctx, log };
+
+  try {
+    const batch: NormalizedEvent[] = [];
+    for await (const item of adapter.fetchEvents(source, ctx)) {
+      report.fetched++;
+      const parsed = normalizedEventSchema.safeParse(item);
+      if (!parsed.success) {
+        report.invalid++;
+        if (report.invalid <= 3) log(`invalid event "${String((item as { title?: unknown }).title)}": ${parsed.error.issues[0]?.message}`);
+        continue;
+      }
+      const e = parsed.data;
+      // Keep events that are still running or start within the window.
+      if ((e.endsAt ?? e.startsAt) < ctx.now || e.startsAt > ctx.until) {
+        report.outOfWindow++;
+        continue;
+      }
+      batch.push(e);
+    }
+
+    // Categories: adapter's own, then keyword rules, then Claude for the rest, then "other".
+    const categorized = batch.map((e) => ({ ...e, categoryId: e.categoryId ?? categorizeByRules(e.title, e.description) }));
+    const unknown = categorized.filter((e) => !e.categoryId);
+    const llm = await categorizeWithLlm(
+      unknown.map((e) => ({ key: e.externalId, title: e.title, description: e.description, venueName: e.venue.name })),
+      log,
+    );
+    report.llmCategorized = llm.size;
+    const ready = categorized.map((e) => ({ ...e, categoryId: (e.categoryId ?? llm.get(e.externalId) ?? "other") as CategoryId }));
+
+    for (const e of ready) {
+      if (opts.dryRun || !opts.db || !opts.resolveVenue) {
+        log(`${e.startsAt.toISOString()} ${e.categoryId.padEnd(16)} ${e.title} @ ${e.venue.name}`);
+        continue;
+      }
+      const venue = await opts.resolveVenue(e.venue);
+      if (!venue) {
+        report.noLocation++;
+        continue;
+      }
+      report[await upsertEvent(opts.db, e, venue)]++;
+    }
+
+    if (batch.length === 0) {
+      report.status = "empty";
+      report.message = "source returned no upcoming events";
+    }
+  } catch (err) {
+    if (err instanceof SourceSkipped) {
+      report.status = "skipped";
+      report.message = err.message;
+    } else {
+      report.status = "error";
+      report.message = (err as Error).message;
+      log(`failed: ${(err as Error).stack ?? err}`);
+    }
+  }
+
+  report.ms = Date.now() - started;
+  if (opts.db && !opts.dryRun) {
+    const stored = report.inserted + report.updated + report.merged;
+    await opts.db
+      .update(schema.sources)
+      .set({
+        lastRunAt: new Date(),
+        lastStatus: report.message ? `${report.status}: ${report.message}`.slice(0, 500) : report.status,
+        lastEventCount: report.status === "skipped" ? null : stored,
+      })
+      .where(eq(schema.sources.id, source.id));
+  }
+  return report;
+}

@@ -1,0 +1,57 @@
+{
+  "_embedded": {
+    "events": [
+      {
+        "id": "vvG1zZ9fake01",
+        "name": "Khruangbin: A LA SALA Tour",
+        "url": "https://www.ticketmaster.com/event/fake01",
+        "info": "All ages. <b>No refunds</b>.",
+        "dates": {
+          "start": { "localDate": "2027-01-15", "localTime": "20:00:00", "dateTime": "2027-01-16T01:00:00Z" },
+          "status": { "code": "onsale" }
+        },
+        "classifications": [
+          { "primary": true, "segment": { "name": "Music" }, "genre": { "name": "Rock" }, "type": { "name": "Undefined" } }
+        ],
+        "priceRanges": [{ "type": "standard", "currency": "USD", "min": 45.5, "max": 89.5 }],
+        "images": [
+          { "ratio": "3_2", "url": "https://s1.ticketm.net/dam/a/1.jpg", "width": 305, "fallback": false },
+          { "ratio": "16_9", "url": "https://s1.ticketm.net/dam/a/2.jpg", "width": 1024, "fallback": false }
+        ],
+        "_embedded": {
+          "venues": [
+            {
+              "name": "The Fillmore Philadelphia",
+              "postalCode": "19125",
+              "city": { "name": "Philadelphia" },
+              "state": { "stateCode": "PA" },
+              "address": { "line1": "29 E Allen St" },
+              "location": { "longitude": "-75.13500", "latitude": "39.96580" }
+            }
+          ]
+        }
+      },
+      {
+        "id": "vvG1zZ9fake02",
+        "name": "PARKING: Philadelphia Flyers vs. Boston Bruins",
+        "dates": { "start": { "localDate": "2027-01-20", "dateTime": "2027-01-21T00:00:00Z" }, "status": { "code": "onsale" } },
+        "classifications": [{ "primary": true, "segment": { "name": "Miscellaneous" }, "type": { "name": "Upsell" } }],
+        "_embedded": { "venues": [{ "name": "Wells Fargo Center", "location": { "longitude": "-75.172", "latitude": "39.901" } }] }
+      },
+      {
+        "id": "vvG1zZ9fake03",
+        "name": "Philadelphia Flyers vs. Boston Bruins",
+        "dates": { "start": { "localDate": "2027-07-04", "timeTBA": true }, "status": { "code": "cancelled" } },
+        "classifications": [{ "primary": true, "segment": { "name": "Sports" }, "genre": { "name": "Hockey" } }],
+        "_embedded": { "venues": [{ "name": "Wells Fargo Center", "address": { "line1": "3601 S Broad St" } }] }
+      },
+      {
+        "id": "vvG1zZ9fake04",
+        "name": "An Evening of Stand-Up",
+        "dates": { "start": { "dateTBD": true } },
+        "_embedded": { "venues": [{ "name": "Helium Comedy Club" }] }
+      }
+    ]
+  },
+  "page": { "size": 200, "totalElements": 4, "totalPages": 1, "number": 0 }
+}

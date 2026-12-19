@@ -1,0 +1,53 @@
+# Ingestion worker
+
+Pulls upcoming Philadelphia events from the enabled sources, places them on the map and stores them.
+Runs as a Render cron job (`render.yaml` at the repo root), never on Vercel.
+
+```bash
+pnpm worker                              # every enabled source that has an adapter
+pnpm worker --source ticketmaster        # one source (repeatable)
+pnpm worker --dry-run --source free-library   # fetch and print, write nothing
+pnpm worker --days 30                    # how far ahead to ingest (default 90)
+```
+
+The run ends with a table per source and exits non-zero when a source fails or returns no
+upcoming events, so the cron job's failure alert is also the "a source went quiet" alert.
+Each run also records `last_run_at`, `last_status` and `last_event_count` on the `sources` row.
+
+## Sources
+
+| Source id | Adapter | Needs |
+| --- | --- | --- |
+| `ticketmaster` | Discovery API, 20 miles around City Hall, 90 days ahead, in 7-day windows | `TICKETMASTER_API_KEY` (skipped without it) |
+| `phila-gov-calendars` | Reads the city's consumer-facing public Google Calendars (Special Events, Parks & Rec, LOVE Park, the Oval, Ring It On, Juneteenth, Black History Month; list in the adapter) as iCal and expands repeats. `config.discover: true` re-lists them from api.phila.gov, which refuses some cloud IPs | nothing |
+| `free-library` | Free Library RSS feeds (all events + author events) | nothing |
+| `jsonld-venues` | Reads schema.org `Event` JSON-LD from each page in `src/sources/philly-venues.ts` | nothing |
+
+Eventbrite, DICE, Luma and Visit Philadelphia have no adapter on purpose, pending a decision on their terms.
+To turn a source off, set `enabled = false` on its `sources` row. Adapter settings (feeds, calendar
+patterns, venue list, search radius) can be overridden per deploy through `sources.config`; see the
+`*Config` type at the top of each adapter.
+
+## Pipeline
+
+1. **Fetch and normalise** (`src/adapters/*`). Adapters only produce `NormalizedEvent`s.
+2. **Validate** against `normalizedEventSchema` and keep events still running or starting within the window.
+3. **Categorise**: the source's own category, then keyword rules (`src/pipeline/categorize.ts`), then
+   Claude Haiku 5.5 in batches of 25 for the rest, then `other`.
+4. **Place**: find or create the venue. The `venues` table is the geocode cache: a venue is geocoded once
+   (Google Geocoding, results more than 60 km from City Hall are rejected), and a failed lookup isn't
+   retried for 30 days. Events with no coordinates are skipped.
+5. **Dedupe and upsert** (`src/pipeline/store.ts`): same `(source, externalId)` → update; otherwise an
+   event from another source within 250 m and 90 minutes with a similar title → merge; otherwise insert.
+   When sources overlap, the higher-priority one owns the fields (Ticketmaster, then venue sites, then
+   city and library feeds) and the others only fill gaps.
+
+Crawled pages (`jsonld-venues`) honour robots.txt. Every host is rate-limited (1 request/second by default,
+4/second for Ticketmaster's 5/second limit) and requests carry an honest user agent. Descriptions are
+cut to a short excerpt, not stored in full.
+
+## Tests
+
+`pnpm --filter @event-discovery/worker test`. Parser tests run on fixtures in `test/fixtures`.
+`test/store.test.ts` needs `DATABASE_URL` pointing at a migrated and seeded database (CI provides one)
+and is skipped otherwise.

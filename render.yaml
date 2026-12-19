@@ -1,0 +1,24 @@
+# Render Blueprint for the ingestion worker (docs/plan.md: ingestion runs on Render, never on Vercel).
+# Create it from the Render dashboard (New > Blueprint) and fill in the env vars marked sync: false.
+services:
+  - type: cron
+    name: event-discovery-ingest
+    runtime: node
+    # 09:00 UTC = 4 AM (EST) / 5 AM (EDT) in Philadelphia.
+    schedule: "0 9 * * *"
+    buildCommand: corepack enable && pnpm install --frozen-lockfile --filter "@event-discovery/worker..."
+    startCommand: pnpm worker
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        sync: false
+      # "false" when DATABASE_URL is a pooled (PgBouncer / Neon pooled) URL.
+      - key: DATABASE_PREPARE
+        value: "false"
+      - key: TICKETMASTER_API_KEY
+        sync: false
+      - key: GOOGLE_GEOCODING_API_KEY
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
