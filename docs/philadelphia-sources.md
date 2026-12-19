@@ -1,0 +1,70 @@
+# Philadelphia event sources
+
+Dec 19, 2026 · @bigolehealz
+
+Start Philadelphia with Ticketmaster, the city’s own calendar API, a generic JSON-LD crawler over a seed list of venue sites, and the Free Library feed. Those four need no scraping permission questions. Eventbrite, DICE and Luma city pages add the community and nightlife layer, but their terms are the main risk. The biggest single prize is Visit Philadelphia’s new Arts Event Finder (180+ arts venues), which has no public feed, so ask them for one.
+
+## Ranked source list
+
+Build order follows the rank: tier 1 first, tier 3 only after a decision on terms of service. Event counts are what I saw on the page today, not totals.
+
+| Rank | Source | How we get it | What it covers | Effort | Risk |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Ticketmaster Discovery API | Official API, free key (already in the plan) | Arenas, stadium sports, Live Nation venues such as The Fillmore and The Met | Low | Low |
+| 1 | [phila.gov calendars API](https://developer.phila.gov/api-docs/phila/calendars/v1) | No key. Returns 147 public Google Calendar ids; read each as a public iCal feed | City events: Office of Special Events, Parks & Recreation, LOVE Park, The Oval pop-up, Ring It On corridor events. Most of the 147 are civic meetings, so keep an allowlist | Low | Low |
+| 1 | Generic JSON-LD crawler over venue sites | Fetch each venue’s events page, read schema.org Event objects | Any venue that publishes them. Underground Arts’ homepage alone had 64 Event objects | Low to medium | Low |
+| 1 | [Free Library of Philadelphia](https://libwww.freelibrary.org/rss/rssmenu.cfm) | Official RSS, plus a custom feed builder by branch and event type | Author talks, branch events, kids’ programs across \~50 branches | Low | Low |
+| 2 | Etix / Rockhouse venue sites | One parser for the shared WordPress plugin | Indie music venues, for example Johnny Brenda’s | Medium | Low |
+| 2 | AXS / Seated venue sites | HTML parse per venue (AXS has no public API) | Mid-size rooms, for example Union Transfer | Medium | Low |
+| 2 | Ensemble Arts Philly | HTML parse, or Stagehand. No JSON-LD found | Kimmel Center, Academy of Music, Philadelphia Orchestra | Medium | Low |
+| 2 | [WKDU Philly Haps](https://wkdu.org/phillyhaps) | HTML parse, no feed | Community-run live music list, about 100 shows every 3 weeks, small and DIY venues, with age limits | Medium | Low; ask the station first |
+| 2 | [Visit Philly “This Week & Weekend”](https://www.visitphilly.com/uwishunu/things-to-do-in-philadelphia-this-week-weekend/) | HTML parse of a weekly article | About 50 curated picks a week, with addresses | Medium | Medium |
+| 3 | [Eventbrite city pages](https://www.eventbrite.com/d/pa--philadelphia/all-events/) | JSON-LD on the discovery page: 20 Events a page, each with address and lat/lng | Workshops, community, nightlife, small promoters | Low | High: public search API is gone and scraping is likely against their terms |
+| 3 | [DICE Philadelphia](https://dice.fm/browse/philadelphia-60f5b88857fe332ef6268244) | Page’s embedded Next.js data, about 30 events per page | Clubs, DJ nights, indie shows | Medium | High: terms |
+| 3 | [Luma Philadelphia](https://luma.com/philadelphia) | JSON-LD list on the city page, 9 featured events | Tech, startup and social meetups | Low | Medium: terms |
+| 3 | SeatGeek API | Official API with a client id | Overlaps Ticketmaster; adds some sports and resale listings | Low | Unverified: their developer portal would not load for me, so I could not confirm sign-up is still open |
+| Ask | [Visit Philly Arts Event Finder](https://www.visitphilly.com/arts-event-finder/) | No public feed. Its data comes from a private backend that blocks outside calls | 180+ arts venues and organizations, launched Sept 16, 2026 | Partnership | Do not scrape; request a data feed |
+
+## Venue site patterns
+
+Venue sites fall into a few families, so we write one adapter per family, not one per venue. I checked five Philadelphia venues in a real browser today.
+
+| Pattern | Example | What we parse | Reuse |
+| --- | --- | --- | --- |
+| schema.org Event JSON-LD | Underground Arts | Name, start time, venue, offers straight from the page | Any venue on a modern WordPress or Squarespace theme |
+| Etix / Rockhouse WordPress plugin | Johnny Brenda’s | Plugin’s event markup; tickets on Etix | Many indie venues share this plugin |
+| AXS / Seated listings | Union Transfer | Venue’s own show list; tickets on AXS | Venues ticketed by AXS |
+| Server-rendered HTML, no structured data | Ensemble Arts Philly | Page HTML, or Stagehand as the fallback | Per venue |
+
+Next step for the ingestion thread: build a seed list of about 50 Philadelphia venues, tag each with its pattern, and start with the JSON-LD ones. The Arts Event Finder’s 180 organizations are a good checklist for that seed list even without its data.
+
+## Ruled out
+
+| Source | Why not |
+| --- | --- |
+| [Phillyfunguide](https://philaculture.org/about-us/press-room/news/update-on-phillyfunguide-and-funsavers/) | Shut down on Aug 31, 2024. It was the old citywide arts calendar |
+| [Greater Philadelphia Cultural Alliance iCal](https://philaculture.org/events/?ical=1) | Only 4 of its own member events, and the feed has the wrong time zone |
+| [Meetup API](https://help.meetup.com/hc/en-us/articles/41453576628749) | Needs a paid Meetup Pro subscription, and approval is not guaranteed |
+| Eventbrite public search API | Removed; only the city pages above remain |
+| Resident Advisor | No public API; its site data is undocumented. Overlaps DICE for club nights |
+| Songkick and Bandsintown APIs | From memory, not checked today: Songkick is closed to new partners and Bandsintown is scoped to artists, not cities |
+| [Philadelphia Inquirer](https://inquirer.com/freecalendar) | Weekly editorial roundup, no calendar feed |
+| Drexel events | Old ASP.NET calendar with no feed found. Penn and Temple are worth a second look later |
+
+## Open questions
+
+- [ ] Do we pull from Eventbrite, DICE and Luma pages despite their terms, or stay with official feeds and venue sites? My view: venue sites first, then decide once the app has users.
+- [ ] Should I draft an email to Visit Philadelphia asking for an Arts Event Finder data feed?
+- [ ] City limits only, or also the suburbs Visit Philly calls “the Countryside”?
+
+## Sources
+
+- [phila.gov calendars API docs](https://developer.phila.gov/api-docs/phila/calendars/v1)
+- [Free Library RSS feeds](https://libwww.freelibrary.org/rss/rssmenu.cfm)
+- [Visit Philadelphia: Arts Event Finder launch](https://www.visitphilly.com/media-center/press-releases/visit-philadelphia-launches-philly-arts-event-finder/)
+- [Visit Philly Arts Event Finder](https://www.visitphilly.com/arts-event-finder/)
+- [Phillyfunguide shutdown notice](https://philaculture.org/about-us/press-room/news/update-on-phillyfunguide-and-funsavers/)
+- [Meetup API access requirements](https://help.meetup.com/hc/en-us/articles/41453576628749)
+- [WKDU Philly Haps](https://wkdu.org/phillyhaps)
+- [Eventbrite Philadelphia](https://www.eventbrite.com/d/pa--philadelphia/all-events/), [DICE Philadelphia](https://dice.fm/browse/philadelphia-60f5b88857fe332ef6268244), [Luma Philadelphia](https://luma.com/philadelphia)
+- Venue sites checked in the browser: [Underground Arts](https://www.undergroundarts.org/), [Johnny Brenda’s](https://www.johnnybrendas.com/), [Union Transfer](https://utphilly.com/), [Ensemble Arts Philly](https://www.ensembleartsphilly.org/tickets-and-events)
