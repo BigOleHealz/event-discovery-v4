@@ -7,9 +7,13 @@ import { sharedCategory, type VenueGroup } from "@/lib/venue-groups";
 import { MarkerClusterer, type Renderer } from "@googlemaps/markerclusterer";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-/** A neutral circle with the count, so cluster colours never read as a category colour. */
+/** How many events each clustered marker stands for (a venue pin stands for all of its events). */
+const eventCounts = new WeakMap<object, number>();
+
+/** A neutral circle with the number of events inside, so cluster colours never read as a category colour. */
 const clusterRenderer: Renderer = {
-  render: ({ count, position }) => {
+  render: ({ count: pins, position, markers }) => {
+    const count = markers?.reduce((sum, m) => sum + (eventCounts.get(m) ?? 1), 0) ?? pins;
     const size = count < 10 ? 36 : count < 100 ? 44 : 52;
     const el = document.createElement("div");
     el.textContent = String(count);
@@ -82,7 +86,8 @@ export function ClusteredEventMarkers({
   }, [markers, map]);
 
   // Marker refs arrive as the pins mount and unmount; keep the map of live markers in step.
-  const setMarkerRef = useCallback((marker: google.maps.marker.AdvancedMarkerElement | null, key: string) => {
+  const setMarkerRef = useCallback((marker: google.maps.marker.AdvancedMarkerElement | null, key: string, events = 1) => {
+    if (marker) eventCounts.set(marker, events);
     setMarkers((prev) => {
       if (marker && prev[key] === marker) return prev;
       if (!marker && !(key in prev)) return prev;
@@ -112,7 +117,7 @@ export function ClusteredEventMarkers({
   );
 }
 
-type MarkerRefSetter = (marker: google.maps.marker.AdvancedMarkerElement | null, key: string) => void;
+type MarkerRefSetter = (marker: google.maps.marker.AdvancedMarkerElement | null, key: string, events: number) => void;
 
 function ClusterablePin({
   group,
@@ -123,10 +128,12 @@ function ClusterablePin({
   onOpen: (g: VenueGroup) => void;
   setMarkerRef: MarkerRefSetter;
 }) {
-  // A stable ref callback: an inline one would detach and reattach on every render.
+  // A stable ref callback: an inline one would detach and reattach on every render. It changes only when the
+  // venue's event count does, which re-registers the marker with its new weight.
+  const eventCount = group.events.length;
   const ref = useCallback(
-    (m: google.maps.marker.AdvancedMarkerElement | null) => setMarkerRef(m, group.key),
-    [setMarkerRef, group.key],
+    (m: google.maps.marker.AdvancedMarkerElement | null) => setMarkerRef(m, group.key, eventCount),
+    [setMarkerRef, group.key, eventCount],
   );
   return <VenuePin group={group} markerRef={ref} zIndex={10} onOpen={onOpen} />;
 }
