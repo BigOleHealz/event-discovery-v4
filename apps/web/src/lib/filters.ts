@@ -113,6 +113,32 @@ export function buildEventQuery(args: {
   const { bbox, filters, center, now, timeZone } = args;
   const q = new URLSearchParams();
   q.set("bbox", bbox.map((n) => n.toFixed(5)).join(","));
+  setFilterParams(q, filters, now, timeZone);
+  if (filters.radiusKm !== null) {
+    q.set("near", `${center.lng.toFixed(5)},${center.lat.toFixed(5)}`);
+    q.set("radiusKm", String(filters.radiusKm));
+  }
+  return q.toString();
+}
+
+/** Builds the `/api/recommendations` query: the same filters, around `center` within `radiusKm`. */
+export function buildRecommendationQuery(args: {
+  filters: Filters;
+  center: Point;
+  radiusKm: number;
+  now: Date;
+  timeZone: string;
+}): string {
+  const { filters, center, radiusKm, now, timeZone } = args;
+  const q = new URLSearchParams();
+  q.set("near", `${center.lng.toFixed(5)},${center.lat.toFixed(5)}`);
+  q.set("radiusKm", String(radiusKm));
+  setFilterParams(q, filters, now, timeZone);
+  return q.toString();
+}
+
+/** Category, date and time-of-day params, shared by both queries. */
+function setFilterParams(q: URLSearchParams, filters: Filters, now: Date, timeZone: string) {
   if (filters.categories.length) q.set("categories", filters.categories.join(","));
   const { from, to } = dateRange(filters, now);
   if (from) q.set("from", from.toISOString());
@@ -121,11 +147,6 @@ export function buildEventQuery(args: {
     q.set("timeOfDay", filters.times.join(","));
     q.set("tz", timeZone);
   }
-  if (filters.radiusKm !== null) {
-    q.set("near", `${center.lng.toFixed(5)},${center.lat.toFixed(5)}`);
-    q.set("radiusKm", String(filters.radiusKm));
-  }
-  return q.toString();
 }
 
 /** A bounding box around a point, wide enough to contain a circle of `radiusKm`. */

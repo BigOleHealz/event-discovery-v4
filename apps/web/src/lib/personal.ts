@@ -1,5 +1,6 @@
 import { CATEGORY_IDS } from "@event-discovery/db/categories";
 import { z } from "zod";
+import { parseFilterParams, type FilterParams } from "./event-search";
 
 /** Default "For you" radius when the distance filter is off. */
 export const FOR_YOU_RADIUS_KM = 25;
@@ -14,9 +15,15 @@ export const rsvpBodySchema = z.object({
 
 export const eventIdSchema = z.uuid();
 
-export type RecommendationQuery = { near: { lng: number; lat: number; radiusKm: number }; limit?: number };
+export type RecommendationQuery = FilterParams & {
+  near: { lng: number; lat: number; radiusKm: number };
+  limit?: number;
+};
 
-/** Parses `/api/recommendations?near=lng,lat&radiusKm=25&limit=20`. */
+/**
+ * Parses `/api/recommendations?near=lng,lat&radiusKm=25&limit=20`, plus the same
+ * `categories`, `from`, `to`, `timeOfDay` and `tz` filters as `/api/events`.
+ */
 export function parseRecommendationQuery(
   params: URLSearchParams,
 ): { ok: true; query: RecommendationQuery } | { ok: false; error: string } {
@@ -33,7 +40,9 @@ export function parseRecommendationQuery(
   if (limit !== undefined && (!Number.isInteger(limit) || limit < 1 || limit > 50)) {
     return { ok: false, error: "limit must be an integer from 1 to 50" };
   }
-  return { ok: true, query: { near: { lng: lng!, lat: lat!, radiusKm }, limit } };
+  const filters = parseFilterParams(params);
+  if (!filters.ok) return filters;
+  return { ok: true, query: { ...filters.filters, near: { lng: lng!, lat: lat!, radiusKm }, limit } };
 }
 
 function inRange(n: number | undefined, max: number): boolean {

@@ -15,21 +15,9 @@ export function parseEventSearch(params: URLSearchParams): ParseResult {
   const bbox = bboxSchema.safeParse(rawBbox.split(",").map(Number));
   if (!bbox.success) return { ok: false, error: "bbox must be four numbers: west,south,east,north" };
 
-  const categoryIds = params.get("categories")?.split(",").filter(Boolean);
-  const unknown = categoryIds?.filter((c) => !isCategoryId(c));
-  if (unknown?.length) return { ok: false, error: `unknown categories: ${unknown.join(", ")}` };
-
-  const from = parseDate(params.get("from"));
-  const to = parseDate(params.get("to"));
-  if (from === "invalid" || to === "invalid") return { ok: false, error: "from/to must be ISO dates" };
-
-  const timeOfDayIds = params.get("timeOfDay")?.split(",").filter(Boolean);
-  const badTimes = timeOfDayIds?.filter((t) => !isTimeOfDay(t));
-  if (badTimes?.length) return { ok: false, error: `unknown timeOfDay: ${badTimes.join(", ")}` };
-  const timeOfDay = timeOfDayIds as TimeOfDay[] | undefined;
-
-  const timeZone = params.get("tz") || undefined;
-  if (timeZone && !isTimeZone(timeZone)) return { ok: false, error: "tz must be an IANA time zone" };
+  const common = parseFilterParams(params);
+  if (!common.ok) return common;
+  const { categoryIds, from, to, timeOfDay, timeZone } = common.filters;
 
   let near: EventSearch["near"];
   const rawNear = params.get("near");
@@ -51,6 +39,34 @@ export function parseEventSearch(params: URLSearchParams): ParseResult {
   }
 
   return { ok: true, search: { bbox: bbox.data, categoryIds, from, to, timeOfDay, timeZone, near, limit } };
+}
+
+export type FilterParams = Pick<EventSearch, "categoryIds" | "from" | "to" | "timeOfDay" | "timeZone">;
+
+/**
+ * The filter params shared by `/api/events` and `/api/recommendations`:
+ * `categories`, `from`, `to`, `timeOfDay` and `tz`.
+ */
+export function parseFilterParams(
+  params: URLSearchParams,
+): { ok: true; filters: FilterParams } | { ok: false; error: string } {
+  const categoryIds = params.get("categories")?.split(",").filter(Boolean);
+  const unknown = categoryIds?.filter((c) => !isCategoryId(c));
+  if (unknown?.length) return { ok: false, error: `unknown categories: ${unknown.join(", ")}` };
+
+  const from = parseDate(params.get("from"));
+  const to = parseDate(params.get("to"));
+  if (from === "invalid" || to === "invalid") return { ok: false, error: "from/to must be ISO dates" };
+
+  const timeOfDayIds = params.get("timeOfDay")?.split(",").filter(Boolean);
+  const badTimes = timeOfDayIds?.filter((t) => !isTimeOfDay(t));
+  if (badTimes?.length) return { ok: false, error: `unknown timeOfDay: ${badTimes.join(", ")}` };
+  const timeOfDay = timeOfDayIds as TimeOfDay[] | undefined;
+
+  const timeZone = params.get("tz") || undefined;
+  if (timeZone && !isTimeZone(timeZone)) return { ok: false, error: "tz must be an IANA time zone" };
+
+  return { ok: true, filters: { categoryIds, from, to, timeOfDay, timeZone } };
 }
 
 function parseDate(v: string | null): Date | undefined | "invalid" {

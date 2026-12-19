@@ -3,11 +3,14 @@
 import { CATEGORIES, categoryColor, categoryName } from "@event-discovery/db/categories";
 import type { MapEvent, RecommendedEvent } from "@event-discovery/db/types";
 import { useEffect, useState } from "react";
-import type { Point } from "@/lib/filters";
+import { buildRecommendationQuery, DATE_PRESETS, type Filters, type Point } from "@/lib/filters";
 import { formatPrice, formatWhen } from "./event-format";
 
 type Signals = { picked: string[]; rsvps: { categoryId: string; going: number; interested: number }[] };
-type Recs = { hasInterests: boolean; events: RecommendedEvent[] };
+type Recs = { hasInterests: boolean; filterMatchesInterests: boolean; events: RecommendedEvent[] };
+
+/** Matches `RECOMMEND_DEFAULT_DAYS` on the server. */
+const DEFAULT_WINDOW_LABEL = "next 30 days";
 
 type State =
   | { kind: "loading" }
@@ -17,28 +20,46 @@ type State =
 
 /**
  * "For you": the user's interests (editable) and upcoming events near `center`
- * ranked by interest, distance and date. `refreshKey` changes when an RSVP
- * elsewhere changes what we know about the user.
+ * ranked by interest, distance and date, narrowed by the same category, date and
+ * time filters as "All events". `refreshKey` changes when an RSVP elsewhere
+ * changes what we know about the user. Loads only while `active`.
  */
 export function ForYou({
+  active,
+  filters,
   center,
   radiusKm,
   refreshKey,
   onSelect,
+  onEvents,
 }: {
+  active: boolean;
+  filters: Filters;
   center: Point;
   radiusKm: number;
   refreshKey: number;
   onSelect: (e: MapEvent) => void;
+  /** Receives the current picks (empty while loading or signed out), for the map. */
+  onEvents: (events: MapEvent[]) => void;
 }) {
   const [state, setState] = useState<State>({ kind: "loading" });
   const [reload, setReload] = useState(0);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
 
+  // Everything the picks depend on. The date window is resolved against "now" inside the effect.
+  const key = JSON.stringify([filters, center.lat, center.lng, radiusKm, refreshKey, reload]);
+
   useEffect(() => {
+    if (!active) return;
     const ctrl = new AbortController();
-    const query = new URLSearchParams({ near: `${center.lng},${center.lat}`, radiusKm: String(radiusKm) });
+    const query = buildRecommendationQuery({
+      filters,
+      center,
+      radiusKm,
+      now: new Date(),
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    });
     Promise.all([
       fetch("/api/me/interests", { signal: ctrl.signal }),
       fetch(`/api/recommendations?${query}`, { signal: ctrl.signal }),
@@ -52,7 +73,14 @@ export function ForYou({
         if (!ctrl.signal.aborted) setState({ kind: "error", message: e instanceof Error ? e.message : String(e) });
       });
     return () => ctrl.abort();
-  }, [center.lat, center.lng, radiusKm, refreshKey, reload]);
+    // `key` encodes every input; the objects themselves change identity too often to list.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, key]);
+
+  const picks = state.kind === "ready" ? state.recs.events : null;
+  useEffect(() => {
+    onEvents(picks ?? []);
+  }, [picks, onEvents]);
 
   if (state.kind === "loading") return <p className="px-4 py-3 text-xs text-neutral-600 dark:text-neutral-400">Loading…</p>;
   if (state.kind === "signed-out") {
@@ -136,9 +164,11 @@ export function ForYou({
       {recs.hasInterests && (
         <>
           <p className="px-4 py-2 text-xs text-neutral-600 dark:text-neutral-400" aria-live="polite">
-            {recs.events.length
-              ? `Top ${recs.events.length} within ${radiusKm} km, next 30 days`
-              : `Nothing in your interests within ${radiusKm} km in the next 30 days. Try adding interests or widening the distance filter.`}
+            {!recs.filterMatchesInterests
+              ? "None of the categories in your filter are among your interests. Clear the category filter or add an interest."
+              : recs.events.length
+                ? `Top ${recs.events.length} within ${radiusKm} km, ${windowLabel(filters)}`
+                : `Nothing matches your interests and filters within ${radiusKm} km, ${windowLabel(filters)}. Try widening the filters or adding interests.`}
           </p>
           <ol className="divide-y border-t">
             {recs.events.map((e) => {
@@ -175,4 +205,10 @@ export function ForYou({
       )}
     </div>
   );
+}
+
+function windowLabel(f: Filters): string {
+  if (f.datePreset === "any") return DEFAULT_WINDOW_LABEL;
+  if (f.datePreset === "custom") return "in your chosen dates";
+  return (DATE_PRESETS.find((p) => p.id === f.datePreset)?.label ?? "").toLowerCase();
 }
