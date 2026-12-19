@@ -9,7 +9,7 @@ export function InviteForm({ eventId, eventTitle }: { eventId?: string; eventTit
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const field = "rounded border px-3 py-2 text-sm";
-  const button = "rounded bg-neutral-900 px-3 py-2 text-sm text-white hover:bg-neutral-700 disabled:opacity-50";
+  const button = "rounded bg-neutral-900 px-3 py-2 text-sm text-white hover:bg-neutral-700 disabled:opacity-50 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-neutral-300";
 
   async function post(body: object) {
     setBusy(true);
@@ -77,7 +77,7 @@ export function InviteForm({ eventId, eventTitle }: { eventId?: string; eventTit
           Share a link
         </button>
       </div>
-      {message ? <p className="text-sm text-neutral-700">{message}</p> : null}
+      {message ? <p className="text-sm text-neutral-700 dark:text-neutral-300">{message}</p> : null}
     </div>
   );
 }

@@ -8,7 +8,7 @@ import { AcceptPanel } from "./accept-panel";
 export default function InvitePage({ params }: PageProps<"/invite/[token]">) {
   return (
     <main className="mx-auto max-w-md p-6">
-      <Suspense fallback={<p className="text-sm text-neutral-500">Loading invite…</p>}>
+      <Suspense fallback={<p className="text-sm text-neutral-500 dark:text-neutral-400">Loading invite…</p>}>
         <InviteBody params={params} />
       </Suspense>
     </main>
@@ -22,7 +22,7 @@ async function InviteBody({ params }: { params: Promise<{ token: string }> }) {
     return (
       <>
         <h1 className="text-xl font-semibold">Invite not found</h1>
-        <p className="mt-2 text-sm text-neutral-600">This link is invalid or was removed.</p>
+        <p className="mt-2 text-sm text-neutral-600 dark:text-neutral-400">This link is invalid or was removed.</p>
       </>
     );
   }
@@ -35,12 +35,12 @@ async function InviteBody({ params }: { params: Promise<{ token: string }> }) {
       <h1 className="text-xl font-semibold">
         {invite.inviterName} invited you{invite.eventTitle ? ` to ${invite.eventTitle}` : " to Event Discovery"}
       </h1>
-      <p className="mt-2 text-sm text-neutral-600">
+      <p className="mt-2 text-sm text-neutral-600 dark:text-neutral-400">
         Find events near you on a map, filter by category and date, and see what your friends are going to.
       </p>
       <div className="mt-6">
         {own ? (
-          <p className="text-sm text-neutral-500">This is your own invite link. Share it with a friend.</p>
+          <p className="text-sm text-neutral-500 dark:text-neutral-400">This is your own invite link. Share it with a friend.</p>
         ) : (
           <AcceptPanel
             token={token}

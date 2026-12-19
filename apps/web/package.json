@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@event-discovery/db": "workspace:*",
+    "@googlemaps/markerclusterer": "^2.6.2",
     "@vis.gl/react-google-maps": "^1.10.2",
     "better-auth": "^1.7.31",
     "next": "16.5.3",
