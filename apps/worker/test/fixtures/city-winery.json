@@ -1,0 +1,111 @@
+{
+ "totalResults": 3,
+ "page": 1,
+ "pageSize": 100,
+ "totalPages": 1,
+ "location": "Philadelphia",
+ "events": [
+  {
+   "@context": "https://schema.org",
+   "@type": "Event",
+   "name": "Damien Escobar",
+   "startDate": "2026-12-20T15:00:00-06:00",
+   "endDate": "2026-12-20T16:30:00-06:00",
+   "doorTime": "2026-12-20T15:00:00-06:00",
+   "eventStatus": "https://schema.org/EventScheduled",
+   "description": "City Winery Philadelphia presents Damien Escobar Live on December 20th at 4:00pm. Spend a December evening with one of contemporary music\u2019s most dynamic violinists when Damien Escobar takes the stage at City Winery Philadelphia on December 20.",
+   "image": "https://s3.eu-central-1.amazonaws.com/yt-s3/869365e8-e4f2-43bd-8ddd-d21a9c8d21c1.jpg",
+   "url": "https://city-winery-gy5d.vivenushop.dev/event/damien-escobar-csn8bx",
+   "eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode",
+   "location": {
+    "@type": "Place",
+    "name": "Main Stage, City Winery Philadelphia",
+    "address": {
+     "@type": "PostalAddress",
+     "streetAddress": "990 Filbert St",
+     "addressLocality": "Philadelphia",
+     "addressRegion": "",
+     "postalCode": "19107",
+     "addressCountry": "US"
+    }
+   },
+   "organizer": {
+    "@type": "Organization",
+    "name": "City Winery",
+    "url": "https://citywinery.com"
+   },
+   "genre": [
+    "Blues-Jazz",
+    "R&B-Soul"
+   ]
+  },
+  {
+   "@context": "https://schema.org",
+   "@type": "Event",
+   "name": "Damien Escobar ",
+   "startDate": "2026-12-20T18:30:00-06:00",
+   "endDate": "2026-12-20T20:00:00-06:00",
+   "doorTime": "2026-12-20T18:30:00-06:00",
+   "eventStatus": "https://schema.org/SoldOut",
+   "description": "City Winery Philadelphia presents Damien Escobar Live on December 20th at 7:30pm. Spend a December evening with one of contemporary music\u2019s most dynamic violinists when Damien Escobar takes the stage at City Winery Philadelphia on December 20.",
+   "image": "https://s3.eu-central-1.amazonaws.com/yt-s3/869365e8-e4f2-43bd-8ddd-d21a9c8d21c1.jpg",
+   "url": "https://city-winery-gy5d.vivenushop.dev/event/damien-escobar-xs8z2g",
+   "eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode",
+   "location": {
+    "@type": "Place",
+    "name": "Main Stage, City Winery Philadelphia",
+    "address": {
+     "@type": "PostalAddress",
+     "streetAddress": "990 Filbert St",
+     "addressLocality": "Philadelphia",
+     "addressRegion": "",
+     "postalCode": "19107",
+     "addressCountry": "US"
+    }
+   },
+   "organizer": {
+    "@type": "Organization",
+    "name": "City Winery",
+    "url": "https://citywinery.com"
+   },
+   "genre": [
+    "Blues-Jazz",
+    "R&B-Soul"
+   ]
+  },
+  {
+   "@context": "https://schema.org",
+   "@type": "Event",
+   "name": "A John Waters Christmas ",
+   "startDate": "2026-12-19T18:30:00-06:00",
+   "endDate": "2026-12-19T20:00:00-06:00",
+   "doorTime": "2026-12-19T18:30:00-06:00",
+   "eventStatus": "https://schema.org/SoldOut",
+   "description": "",
+   "image": "https://s3.eu-central-1.amazonaws.com/yt-s3/a49fc71d-19fd-4aa6-8d88-39de3a5df257.jpg",
+   "url": "https://city-winery-gy5d.vivenushop.dev/event/a-john-waters-christmas-i7lvf2",
+   "eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode",
+   "location": {
+    "@type": "Place",
+    "name": "Main Stage, City Winery Philadelphia",
+    "address": {
+     "@type": "PostalAddress",
+     "streetAddress": "990 Filbert St",
+     "addressLocality": "Philadelphia",
+     "addressRegion": "",
+     "postalCode": "19107",
+     "addressCountry": "US"
+    }
+   },
+   "organizer": {
+    "@type": "Organization",
+    "name": "City Winery",
+    "url": "https://citywinery.com"
+   },
+   "genre": [
+    "Comedy",
+    "Holiday"
+   ]
+  }
+ ]
+}

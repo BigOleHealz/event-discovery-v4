@@ -1,13 +1,17 @@
 type Rule = { allow: boolean; path: string };
 
+/** Whether a path may be fetched, plus the site's Crawl-delay for us in seconds, if it sets one. */
+export type RobotsCheck = ((path: string) => boolean) & { crawlDelaySeconds?: number };
+
 /**
  * Minimal robots.txt reader: the group for our user agent (or `*`), longest-match
  * wins, `*` and `$` wildcards supported. Enough to honour what venue sites publish.
  */
-export function parseRobots(text: string, userAgent: string): (path: string) => boolean {
+export function parseRobots(text: string, userAgent: string): RobotsCheck {
   const ua = userAgent.toLowerCase();
-  const groups: { agents: string[]; rules: Rule[] }[] = [];
-  let current: { agents: string[]; rules: Rule[] } | null = null;
+  type Group = { agents: string[]; rules: Rule[]; crawlDelay?: number };
+  const groups: Group[] = [];
+  let current: Group | null = null;
   let lastWasAgent = false;
 
   for (const rawLine of text.split(/\r?\n/)) {
@@ -26,6 +30,16 @@ export function parseRobots(text: string, userAgent: string): (path: string) => 
     } else if ((key === "allow" || key === "disallow") && current) {
       lastWasAgent = false;
       if (value) current.rules.push({ allow: key === "allow", path: value });
+    } else if (key === "crawl-delay") {
+      lastWasAgent = false;
+      const n = Number(value);
+      if (!Number.isFinite(n) || n <= 0) continue;
+      // A Crawl-delay before any User-agent line (as some Yoast files have) applies to everyone.
+      if (!current) {
+        current = { agents: ["*"], rules: [] };
+        groups.push(current);
+      }
+      current.crawlDelay = n;
     } else {
       lastWasAgent = false;
     }
@@ -35,8 +49,9 @@ export function parseRobots(text: string, userAgent: string): (path: string) => 
   const mine = groups.filter((g) => g.agents.some((a) => a !== "*" && token.includes(a)));
   const chosen = mine.length ? mine : groups.filter((g) => g.agents.includes("*"));
   const rules = chosen.flatMap((g) => g.rules);
+  const delays = chosen.map((g) => g.crawlDelay).filter((d): d is number => d != null);
 
-  return (path: string) => {
+  const check: RobotsCheck = (path: string) => {
     let best: Rule | null = null;
     for (const r of rules) {
       if (matches(r.path, path) && (!best || r.path.length > best.path.length || (r.path.length === best.path.length && r.allow))) {
@@ -45,6 +60,8 @@ export function parseRobots(text: string, userAgent: string): (path: string) => 
     }
     return best ? best.allow : true;
   };
+  if (delays.length) check.crawlDelaySeconds = Math.max(...delays);
+  return check;
 }
 
 function matches(pattern: string, path: string): boolean {
