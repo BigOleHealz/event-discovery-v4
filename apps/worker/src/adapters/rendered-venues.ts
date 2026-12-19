@@ -1,9 +1,8 @@
-import type { CategoryId } from "@event-discovery/db/categories";
 import type { NormalizedEvent } from "@event-discovery/db/types";
 import type { PageRenderer, RenderOptions } from "../lib/browser";
 import { cleanTitle, cleanUrl, excerpt } from "../lib/text";
 import { parseLocalIso } from "../lib/time";
-import { categorizeByRules } from "../pipeline/categorize";
+import { categoryAtVenue } from "../pipeline/categorize";
 import { type ExtractedEvent, extractEventsWithLlm } from "../pipeline/extract";
 import type { VenuePage } from "../sources/philly-venues";
 import { eventExternalId, eventsFromHtml, uniqueByPerformance } from "./jsonld-venues";
@@ -106,7 +105,7 @@ export function fromExtracted(sourceId: string, e: ExtractedEvent, pageUrl: stri
     url: url ?? pageUrl,
     title,
     description: excerpt(e.description),
-    categoryId: (venue.categoryId ?? categorizeByRules(title, e.description ?? undefined) ?? venue.defaultCategoryId) as CategoryId | undefined,
+    categoryId: categoryAtVenue(venue, title, e.description ?? undefined),
     startsAt,
     endsAt: endsAt && endsAt > startsAt ? endsAt : undefined,
     venue: hall

@@ -1,0 +1,218 @@
+{
+ "meta": {
+  "total": 36,
+  "locale": "en-US",
+  "page": 1,
+  "rows": 100
+ },
+ "events": [
+  {
+   "eventId": "1693128",
+   "active": true,
+   "private": false,
+   "title": {
+    "presentedBy": null,
+    "presentedByText": null,
+    "headliners": "Submersion NYE 2026 w/ Mickman, Thought Process, Schmoop & more!",
+    "headlinersText": "Submersion NYE 2026 w/ Mickman, Thought Process, Schmoop & more!",
+    "supporting": null,
+    "supportingText": null,
+    "tour": null,
+    "eventTitle": "Submersion NYE 2026 w/ Mickman, Thought Process, Schmoop & more!",
+    "eventTitleText": "Submersion NYE 2026 w/ Mickman, Thought Process, Schmoop & more!"
+   },
+   "age": "21 & Over",
+   "currency": "USD",
+   "eventDateTime": "2026-12-31T19:00:00",
+   "eventDateTimeISO": "2026-12-31T19:00:00-05:00",
+   "ticketing": {
+    "statusId": 1,
+    "status": "Buy Tickets",
+    "url": "https://www.axs.com/events/1693128/submersion-nye-2026-w-mickman-thought-process-schmoop-more-tickets",
+    "eventUrl": "https://www.axs.com/events/1693128/submersion-nye-2026-w-mickman-thought-process-schmoop-more-tickets",
+    "ticketLinkExists": true
+   },
+   "ticketPrice": null,
+   "ticketPriceLow": "$0",
+   "ticketPriceHigh": "$0",
+   "bio": null,
+   "venue": {
+    "title": "Union Transfer",
+    "address": "1026 Spring Garden Street",
+    "city": "Philadelphia",
+    "state": "PA",
+    "postalCode": "19123"
+   },
+   "media": {
+    "17": {
+     "width": 678,
+     "file_name": "https://images.discovery-prod.axs.com/2026/11/uploadedimage_6aee116512798.jpg"
+    },
+    "1": {
+     "width": 318,
+     "file_name": "https://images.discovery-prod.axs.com/2026/11/uploadedimage-jpg_6aee11657d781.jpg"
+    },
+    "2": {
+     "width": 238,
+     "file_name": "https://images.discovery-prod.axs.com/2026/11/uploadedimage-jpg_6aee1165b9d2b.jpg"
+    }
+   }
+  },
+  {
+   "eventId": "1700601",
+   "active": true,
+   "private": false,
+   "title": {
+    "presentedBy": "cool is dead presents:",
+    "presentedByText": "cool is dead presents:",
+    "headliners": "Dumb Nathan Fielder Rave  (21+ Event)",
+    "headlinersText": "Dumb Nathan Fielder Rave  (21+ Event)",
+    "supporting": null,
+    "supportingText": null,
+    "tour": "Celebration of all things, Nathan Fielder",
+    "eventTitle": "Dumb Nathan Fielder Rave  (21+ Event)",
+    "eventTitleText": "Dumb Nathan Fielder Rave  (21+ Event)"
+   },
+   "age": "21 & Over",
+   "currency": "USD",
+   "eventDateTime": "2027-01-22T22:00:00",
+   "eventDateTimeISO": "2027-01-22T22:00:00-05:00",
+   "ticketing": {
+    "statusId": 1,
+    "status": "Buy Tickets",
+    "url": "https://www.axs.com/events/1700601/dumb-nathan-fielder-rave-21-event-tickets",
+    "eventUrl": "https://www.axs.com/events/1700601/dumb-nathan-fielder-rave-21-event-tickets",
+    "ticketLinkExists": true
+   },
+   "ticketPrice": null,
+   "ticketPriceLow": "$0",
+   "ticketPriceHigh": "$0",
+   "bio": null,
+   "venue": {
+    "title": "Union Transfer",
+    "address": "1026 Spring Garden Street",
+    "city": "Philadelphia",
+    "state": "PA",
+    "postalCode": "19123"
+   },
+   "media": {
+    "17": {
+     "width": 678,
+     "file_name": "https://images.discovery-prod.axs.com/2026/11/uploadedimage_6af4e950bf4f5.jpg"
+    },
+    "1": {
+     "width": 318,
+     "file_name": "https://images.discovery-prod.axs.com/2026/11/uploadedimage-jpg_6af4e9511b927.jpg"
+    },
+    "2": {
+     "width": 238,
+     "file_name": "https://images.discovery-prod.axs.com/2026/11/uploadedimage-jpg_6af4e9515f181.jpg"
+    }
+   }
+  },
+  {
+   "eventId": "999",
+   "active": true,
+   "private": false,
+   "title": {
+    "presentedBy": "cool is dead presents:",
+    "presentedByText": "cool is dead presents:",
+    "headliners": "Dumb Nathan Fielder Rave  (21+ Event)",
+    "headlinersText": "Dumb Nathan Fielder Rave  (21+ Event)",
+    "supporting": null,
+    "supportingText": null,
+    "tour": "Celebration of all things, Nathan Fielder",
+    "eventTitle": "Dumb Nathan Fielder Rave  (21+ Event)",
+    "eventTitleText": "Dumb Nathan Fielder Rave  (21+ Event)"
+   },
+   "age": "21 & Over",
+   "currency": "USD",
+   "eventDateTime": "2027-01-22T22:00:00",
+   "eventDateTimeISO": "2027-01-22T22:00:00-05:00",
+   "ticketing": {
+    "statusId": 1,
+    "status": "Cancelled",
+    "url": "https://www.axs.com/events/1700601/dumb-nathan-fielder-rave-21-event-tickets",
+    "eventUrl": "https://www.axs.com/events/1700601/dumb-nathan-fielder-rave-21-event-tickets",
+    "ticketLinkExists": true
+   },
+   "ticketPrice": null,
+   "ticketPriceLow": "$25.00",
+   "ticketPriceHigh": "$30.00",
+   "bio": null,
+   "venue": {
+    "title": "Union Transfer",
+    "address": "1026 Spring Garden Street",
+    "city": "Philadelphia",
+    "state": "PA",
+    "postalCode": "19123"
+   },
+   "media": {
+    "17": {
+     "width": 678,
+     "file_name": "https://images.discovery-prod.axs.com/2026/11/uploadedimage_6af4e950bf4f5.jpg"
+    },
+    "1": {
+     "width": 318,
+     "file_name": "https://images.discovery-prod.axs.com/2026/11/uploadedimage-jpg_6af4e9511b927.jpg"
+    },
+    "2": {
+     "width": 238,
+     "file_name": "https://images.discovery-prod.axs.com/2026/11/uploadedimage-jpg_6af4e9515f181.jpg"
+    }
+   }
+  },
+  {
+   "eventId": "998",
+   "active": true,
+   "private": true,
+   "title": {
+    "presentedBy": null,
+    "presentedByText": null,
+    "headliners": "Submersion NYE 2026 w/ Mickman, Thought Process, Schmoop & more!",
+    "headlinersText": "Submersion NYE 2026 w/ Mickman, Thought Process, Schmoop & more!",
+    "supporting": null,
+    "supportingText": null,
+    "tour": null,
+    "eventTitle": "Submersion NYE 2026 w/ Mickman, Thought Process, Schmoop & more!",
+    "eventTitleText": "Submersion NYE 2026 w/ Mickman, Thought Process, Schmoop & more!"
+   },
+   "age": "21 & Over",
+   "currency": "USD",
+   "eventDateTime": "2026-12-31T19:00:00",
+   "eventDateTimeISO": "2026-12-31T19:00:00-05:00",
+   "ticketing": {
+    "statusId": 1,
+    "status": "Buy Tickets",
+    "url": "https://www.axs.com/events/1693128/submersion-nye-2026-w-mickman-thought-process-schmoop-more-tickets",
+    "eventUrl": "https://www.axs.com/events/1693128/submersion-nye-2026-w-mickman-thought-process-schmoop-more-tickets",
+    "ticketLinkExists": true
+   },
+   "ticketPrice": null,
+   "ticketPriceLow": "$0",
+   "ticketPriceHigh": "$0",
+   "bio": null,
+   "venue": {
+    "title": "Union Transfer",
+    "address": "1026 Spring Garden Street",
+    "city": "Philadelphia",
+    "state": "PA",
+    "postalCode": "19123"
+   },
+   "media": {
+    "17": {
+     "width": 678,
+     "file_name": "https://images.discovery-prod.axs.com/2026/11/uploadedimage_6aee116512798.jpg"
+    },
+    "1": {
+     "width": 318,
+     "file_name": "https://images.discovery-prod.axs.com/2026/11/uploadedimage-jpg_6aee11657d781.jpg"
+    },
+    "2": {
+     "width": 238,
+     "file_name": "https://images.discovery-prod.axs.com/2026/11/uploadedimage-jpg_6aee1165b9d2b.jpg"
+    }
+   }
+  }
+ ]
+}

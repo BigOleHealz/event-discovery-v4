@@ -1,11 +1,12 @@
 import { isCategoryId, type CategoryId } from "@event-discovery/db/categories";
 import type { NormalizedEvent } from "@event-discovery/db/types";
 import { createHash } from "node:crypto";
-import { cleanTitle, cleanUrl, excerpt } from "../lib/text";
+import { cleanTitle, cleanUrl, excerpt, normalizeTitle } from "../lib/text";
+import { sameStreetAddress } from "../lib/address";
 import { hasTime, parseLocalIso } from "../lib/time";
 import { isEventNode, extractJsonLd, str, types } from "../parse/jsonld";
 import { PHILLY_JSONLD_VENUES, type VenuePage } from "../sources/philly-venues";
-import { categorizeByRules } from "../pipeline/categorize";
+import { categoryAtVenue } from "../pipeline/categorize";
 import type { SourceAdapter } from "./types";
 
 export type JsonLdVenuesConfig = {
@@ -13,33 +14,87 @@ export type JsonLdVenuesConfig = {
   venues?: VenuePage[];
 };
 
-export const jsonldVenues: SourceAdapter = {
-  sourceId: "jsonld-venues",
-  async *fetchEvents(source, ctx) {
-    const cfg = source.config as JsonLdVenuesConfig;
-    const venues = (cfg.venues?.length ? cfg.venues : PHILLY_JSONLD_VENUES).filter((v) => v.enabled !== false);
-    let failures = 0;
-    for (const venue of venues) {
-      let count = 0;
-      for (const url of [venue.url, ...(venue.extraUrls ?? [])]) {
-        let html: string;
-        try {
-          html = await ctx.http.text(url, { signal: ctx.signal, respectRobots: true });
-        } catch (err) {
-          failures++;
-          ctx.log(`${venue.name}: ${(err as Error).message}`);
-          continue;
+/**
+ * Reads schema.org Event JSON-LD from venue pages, as plain HTTP (no browser). A venue either
+ * lists its events with JSON-LD on the list page, or (with `detailLinks`) links to one page per
+ * event that carries it. Each family of venue sites gets its own source id, so it has its own
+ * kill switch; `sources.config.venues` overrides the built-in list per deploy.
+ */
+export function jsonLdVenuesAdapter(sourceId: string, defaults: VenuePage[]): SourceAdapter {
+  return {
+    sourceId,
+    async *fetchEvents(source, ctx) {
+      const cfg = (source.config ?? {}) as JsonLdVenuesConfig;
+      const venues = (cfg.venues?.length ? cfg.venues : defaults).filter((v) => v.enabled !== false);
+      let failures = 0;
+      for (const venue of venues) {
+        let count = 0;
+        let failed = false;
+        const listUrls = [venue.url, ...(venue.extraUrls ?? [])];
+        const pages: string[] = [];
+        for (const url of listUrls) {
+          let html: string;
+          try {
+            html = await ctx.http.text(url, { signal: ctx.signal, respectRobots: true });
+          } catch (err) {
+            failed = true;
+            ctx.log(`${venue.name}: ${(err as Error).message}`);
+            continue;
+          }
+          if (venue.detailLinks) pages.push(...detailLinks(html, url, venue.detailLinks));
+          else {
+            const events = eventsFromHtml(html, url, venue).map((e) => ({ ...e, sourceId }));
+            count += events.length;
+            yield* events;
+          }
         }
-        for (const e of eventsFromHtml(html, url, venue)) {
-          count++;
-          yield e;
+        const unique = [...new Set(pages)].slice(0, venue.maxDetailPages ?? 80);
+        const seen = new Set<string>();
+        for (const url of unique) {
+          let html: string;
+          try {
+            html = await ctx.http.text(url, { signal: ctx.signal, respectRobots: true });
+          } catch (err) {
+            ctx.log(`${venue.name}: ${url}: ${(err as Error).message}`);
+            continue;
+          }
+          for (const e of eventsFromHtml(html, url, venue)) {
+            if (seen.has(e.externalId)) continue;
+            seen.add(e.externalId);
+            count++;
+            yield { ...e, sourceId };
+          }
         }
+        if (failed && count === 0) failures++;
+        ctx.log(`${venue.name}: ${count} events${venue.detailLinks ? ` from ${unique.length} event pages` : ""}`);
       }
-      ctx.log(`${venue.name}: ${count} events`);
+      if (failures === venues.length && venues.length > 0) throw new Error("every venue page failed to load");
+    },
+  };
+}
+
+export const jsonldVenues = jsonLdVenuesAdapter("jsonld-venues", PHILLY_JSONLD_VENUES);
+
+/** "Johnny Brenda&#8217;s" and "Johnny Brenda's" are the same place. */
+const sameName = (a: string, b: string) => normalizeTitle(cleanTitle(a)) === normalizeTitle(cleanTitle(b));
+
+/** Absolute links on a page whose URL matches `pattern` (a regular expression source), in page order. */
+export function detailLinks(html: string, pageUrl: string, pattern: string): string[] {
+  const re = new RegExp(pattern, "i");
+  const out: string[] = [];
+  for (const m of html.matchAll(/<a\b[^>]*?\bhref\s*=\s*["']([^"'#]+)/gi)) {
+    let url: string;
+    try {
+      url = new URL(decodeEntities(m[1]!), pageUrl).toString();
+    } catch {
+      continue;
     }
-    if (failures === venues.length && venues.length > 0) throw new Error("every venue page failed to load");
-  },
-};
+    if (re.test(url) && !out.includes(url)) out.push(url);
+  }
+  return out;
+}
+
+const decodeEntities = (s: string) => s.replace(/&amp;/g, "&").replace(/&#0?38;/g, "&");
 
 /** schema.org Event nodes on a page → our shape. Exported for tests. */
 export function eventsFromHtml(html: string, pageUrl: string, venue: VenuePage): NormalizedEvent[] {
@@ -69,12 +124,13 @@ export function normalizeJsonLdEvent(node: Record<string, unknown>, pageUrl: str
 
   const url = cleanUrl(str(node.url, "url") ?? str(node.url), pageUrl) ?? cleanUrl(str(node["@id"], "@id"), pageUrl);
   const place = placeOf(node.location);
-  const offers = offersOf(node.offers);
+  const offers = offersOf(node.offers, venue.zeroPriceUnknown);
   const status = String(node.eventStatus ?? "").toLowerCase();
 
   // A place with only a name ("Black Box") is usually a room at the venue. Only a place
   // with its own address or coordinates counts as somewhere else.
-  const atVenue = !place || (!place.address && place.lat == null) || place.name?.toLowerCase() === venue.name.toLowerCase();
+  const atVenue = !place || (!place.address && place.lat == null) || (!!place.name && sameName(place.name, venue.name)) ||
+    (!!place.address && !!venue.address && sameStreetAddress(place.address, venue.address));
   const externalId = eventExternalId(url, pageUrl, title, startsAt);
   return {
     sourceId: "jsonld-venues",
@@ -86,12 +142,13 @@ export function normalizeJsonLdEvent(node: Record<string, unknown>, pageUrl: str
     categoryId:
       venue.categoryId && isCategoryId(venue.categoryId)
         ? venue.categoryId
-        : (categoryFromType(node) ?? categorizeByRules(title) ?? venue.defaultCategoryId),
+        : (categoryFromType(node) ?? categoryAtVenue(venue, title)),
     startsAt,
     endsAt,
     venue: {
-      name: atVenue || !place?.name || isOnline(place.name) ? venue.name : place.name,
-      address: place?.address ?? (atVenue ? venue.address : undefined),
+      name: atVenue || !place?.name || isOnline(place.name) ? venue.name : cleanTitle(place.name),
+      // At the venue, keep its configured address so every event resolves to one venue row.
+      address: atVenue ? (venue.address ?? place?.address) : place?.address,
       // A free-text address elsewhere carries its own city; don't append Philadelphia to it.
       city: place?.city ?? (atVenue ? "Philadelphia" : undefined),
       region: place?.region ?? (atVenue ? "PA" : undefined),
@@ -130,14 +187,14 @@ function placeOf(value: unknown): Place | null {
   };
 }
 
-function offersOf(value: unknown): Pick<NormalizedEvent, "priceMin" | "priceMax" | "currency"> {
+function offersOf(value: unknown, zeroUnknown = false): Pick<NormalizedEvent, "priceMin" | "priceMax" | "currency"> {
   const list = (Array.isArray(value) ? value : value ? [value] : []) as Record<string, unknown>[];
   const prices: number[] = [];
   let currency: string | undefined;
   for (const o of list) {
     for (const key of ["price", "lowPrice", "highPrice"]) {
       const n = Number(String(o[key] ?? "").replace(/[^0-9.]/g, ""));
-      if (o[key] != null && String(o[key]).trim() !== "" && Number.isFinite(n)) prices.push(n);
+      if (o[key] != null && String(o[key]).trim() !== "" && Number.isFinite(n) && !(zeroUnknown && n === 0)) prices.push(n);
     }
     const c = str(o.priceCurrency);
     if (!currency && c && /^[A-Za-z]{3}$/.test(c)) currency = c.toUpperCase();

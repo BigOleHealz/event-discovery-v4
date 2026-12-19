@@ -1,6 +1,7 @@
 import { and, type Database, eq, schema, sql, toPoint } from "@event-discovery/db";
 import type { CategoryId } from "@event-discovery/db/categories";
 import type { NormalizedEvent } from "@event-discovery/db/types";
+import { sameStreetAddress } from "../lib/address";
 import { normalizeTitle, titleSimilarity } from "../lib/text";
 import { distanceKm, type Geocoder, inServiceArea } from "./geocode";
 
@@ -13,6 +14,8 @@ const { events, eventSources, venues } = schema;
 export const SOURCE_PRIORITY: Record<string, number> = {
   ticketmaster: 1,
   "jsonld-venues": 2,
+  "etix-venues": 2,
+  "axs-venues": 2,
   "phila-gov-calendars": 3,
   "free-library": 3,
   seed: 9,
@@ -62,7 +65,7 @@ export function createVenueResolver(db: Database, geocode: Geocoder | undefined,
       .from(venues)
       .where(sql`lower(${venues.name}) = lower(${name})`);
 
-    const sameAddress = (a: string | null) => !address || !a || a.toLowerCase() === address.toLowerCase();
+    const sameAddress = (a: string | null) => !address || !a || a.toLowerCase() === address.toLowerCase() || sameStreetAddress(a, address);
     let row =
       candidates.find((c) => address && c.address?.toLowerCase() === address.toLowerCase()) ??
       candidates.find((c) => sameAddress(c.address) && c.lat != null) ??

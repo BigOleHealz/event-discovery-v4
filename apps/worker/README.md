@@ -22,8 +22,15 @@ Each run also records `last_run_at`, `last_status` and `last_event_count` on the
 | `ticketmaster` | Discovery API, 20 miles around City Hall, 90 days ahead, in 7-day windows | `TICKETMASTER_API_KEY` (skipped without it) |
 | `phila-gov-calendars` | Reads the city's consumer-facing public Google Calendars (Special Events, Parks & Rec, LOVE Park, the Oval, Ring It On, Juneteenth, Black History Month; list in the adapter) as iCal and expands repeats. `config.discover: true` re-lists them from api.phila.gov, which refuses some cloud IPs | nothing |
 | `free-library` | Free Library RSS feeds (all events + author events) | nothing |
-| `jsonld-venues` | Reads schema.org `Event` JSON-LD from each page in `src/sources/philly-venues.ts` | nothing |
-| `axs-venues`, `etix-venues`, `ensemble-arts` | Pages whose listings need JavaScript (`src/sources/philly-rendered.ts`): rendered in headless Chromium, then JSON-LD if the rendered page has it, otherwise Claude (Haiku 5.5) extracts the events from the page text | Chromium (the Docker image has it); `ANTHROPIC_API_KEY` for pages without JSON-LD |
+| `jsonld-venues` | Reads schema.org `Event` JSON-LD from venue pages in `src/sources/philly-venues.ts`: Underground Arts, MilkBoy, Ardmore Music Hall from their list pages; Chris' Jazz Cafe and Helium (SeatEngine sites) by following each event's page (`detailLinks`) | nothing |
+| `etix-venues` | Rockhouse WordPress venues (Johnny Brenda's, Kung Fu Necktie): same crawler, following event pages, which carry the JSON-LD | nothing |
+| `axs-venues` | AEG Presents venues (Union Transfer, Franklin Music Hall): the public `events.json` their own calendar pages load (`src/sources/philly-aeg.ts`) | nothing |
+| `ensemble-arts` | Pages whose listings need JavaScript (`src/sources/philly-rendered.ts`): rendered in headless Chromium, then JSON-LD if the rendered page has it, otherwise Claude (Haiku 5.5) extracts the events from the page text | Chromium (the Docker image has it); `ANTHROPIC_API_KEY` for pages without JSON-LD |
+
+Before adding a venue, look for the cheapest exact source first: JSON-LD on the list page, then on
+event pages, then the JSON the page itself loads (browser network tab), and only then rendering
+plus Claude. Music venues set `ruleCategories` so band names ("Cannibal Kids") don't trip the
+keyword rules.
 
 Eventbrite, DICE, Luma and Visit Philadelphia have no adapter on purpose, pending a decision on their terms.
 To turn a source off, set `enabled = false` on its `sources` row. Adapter settings (feeds, calendar
