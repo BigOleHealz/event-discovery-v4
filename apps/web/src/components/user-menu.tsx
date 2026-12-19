@@ -1,0 +1,37 @@
+"use client";
+
+import { authClient } from "@/lib/auth-client";
+
+export function SignInButton({ enabled }: { enabled: boolean }) {
+  if (!enabled) {
+    return (
+      <span className="text-xs text-neutral-500" title="Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env">
+        Google sign-in not configured
+      </span>
+    );
+  }
+  return (
+    <button
+      type="button"
+      className="rounded bg-neutral-900 px-3 py-1.5 text-sm text-white hover:bg-neutral-700"
+      onClick={() => authClient.signIn.social({ provider: "google", callbackURL: "/" })}
+    >
+      Sign in with Google
+    </button>
+  );
+}
+
+export function SignOutButton({ name }: { name: string }) {
+  return (
+    <div className="flex items-center gap-3 text-sm">
+      <span>{name}</span>
+      <button
+        type="button"
+        className="rounded border px-3 py-1.5 hover:bg-neutral-100"
+        onClick={() => authClient.signOut().then(() => window.location.reload())}
+      >
+        Sign out
+      </button>
+    </div>
+  );
+}
