@@ -1,6 +1,8 @@
-import { afterAll, describe, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb } from "./client";
-import { findEventsInBounds } from "./queries";
+import { findEventsInBounds, getInterestSignals, getRsvp, recommendEvents, setPickedCategories, setRsvp } from "./queries";
+import * as schema from "./schema";
 import { hoursForTimeOfDay } from "./types";
 
 describe("hoursForTimeOfDay", () => {
@@ -56,5 +58,49 @@ describe.skipIf(!process.env.DATABASE_URL)("findEventsInBounds filters", () => {
     const all = await search({ from: new Date() });
     const soon = await search({ from: new Date(), to: new Date(Date.now() + 36 * 3600_000) });
     expect(soon.length).toBeLessThan(all.length);
+  });
+});
+
+describe.skipIf(!process.env.DATABASE_URL)("recommendEvents", () => {
+  const db = createDb(process.env.DATABASE_URL!);
+  const userId = `test-recs-${Date.now()}`;
+  const cityHall = { lng: -75.1652, lat: 39.9526, radiusKm: 25 };
+
+  beforeAll(async () => {
+    await db.insert(schema.user).values({ id: userId, name: "Recs test", email: `${userId}@example.test` });
+  });
+  afterAll(async () => {
+    await db.delete(schema.user).where(eq(schema.user.id, userId));
+    await db.$client.end();
+  });
+
+  it("has nothing to rank on before the user picks or RSVPs", async () => {
+    const recs = await recommendEvents(db, { userId, near: cityHall });
+    expect(recs).toEqual({ hasInterests: false, events: [] });
+  });
+
+  it("ranks picked and RSVPed categories and hides events already RSVPed", async () => {
+    await setPickedCategories(db, userId, ["music", "not-a-category"]);
+    const [standup] = await db
+      .select({ id: schema.events.id })
+      .from(schema.events)
+      .where(eq(schema.events.categoryId, "comedy"));
+    await setRsvp(db, userId, standup!.id, "going");
+    expect(await getRsvp(db, userId, standup!.id)).toBe("going");
+
+    const signals = await getInterestSignals(db, userId);
+    expect(signals.picked).toEqual(["music"]);
+    expect(signals.rsvps).toEqual([{ categoryId: "comedy", going: 1, interested: 0 }]);
+
+    const recs = await recommendEvents(db, { userId, near: cityHall, from: new Date(Date.now() - 86_400_000) });
+    expect(recs.hasInterests).toBe(true);
+    expect(recs.events.length).toBeGreaterThan(0);
+    expect(recs.events.every((e) => ["music", "comedy"].includes(e.categoryId))).toBe(true);
+    expect(recs.events.some((e) => e.id === standup!.id)).toBe(false);
+    const scores = recs.events.map((e) => e.score);
+    expect([...scores].sort((a, b) => b - a)).toEqual(scores);
+
+    await setRsvp(db, userId, standup!.id, null);
+    expect(await getRsvp(db, userId, standup!.id)).toBeNull();
   });
 });

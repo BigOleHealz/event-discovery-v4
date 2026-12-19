@@ -17,6 +17,8 @@ import { ClusteredEventMarkers } from "./clustered-markers";
 import { EventDetail } from "./event-detail";
 import { EventList } from "./event-list";
 import { FiltersPanel, type PlaceResult } from "./filters-panel";
+import { ForYou } from "./for-you";
+import { FOR_YOU_RADIUS_KM } from "@/lib/personal";
 
 /** Philadelphia City Hall: used until the browser shares a location. */
 export const DEFAULT_CENTER: Point = { lat: 39.9526, lng: -75.1652 };
@@ -68,6 +70,9 @@ function Discovery({ mapEnabled, geocode }: { mapEnabled: boolean; geocode?: Geo
   /** Set when a multi-event venue pin is clicked: the list then shows only that venue's events. */
   const [venueKey, setVenueKey] = useState<string | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [tab, setTab] = useState<"all" | "for-you">("all");
+  /** Bumped after an RSVP so "For you" re-ranks with the new signal. */
+  const [rsvpVersion, setRsvpVersion] = useState(0);
 
   const locateUser = useCallback(() => {
     if (!("geolocation" in navigator)) return;
@@ -106,8 +111,9 @@ function Discovery({ mapEnabled, geocode }: { mapEnabled: boolean; geocode?: Geo
     : bboxAround(center.point, filters.radiusKm ?? LIST_ONLY_RADIUS_KM);
   const { events, loading, error } = useEvents(queryBounds, filters, center.point);
 
-  // Drop the selection if filters or panning remove it from the results.
-  const selectedStillVisible = selected && events.some((e) => e.id === selected.id);
+  // Drop the selection if filters or panning remove it from the results. "For you" picks
+  // come from their own search, so they stay selected even when off the visible map.
+  const selectedStillVisible = selected && (tab === "for-you" || events.some((e) => e.id === selected.id));
   const detail = selectedStillVisible ? selected : null;
 
   const groups = useMemo(() => groupByLocation(events), [events]);
@@ -132,7 +138,7 @@ function Discovery({ mapEnabled, geocode }: { mapEnabled: boolean; geocode?: Geo
       <aside className="order-2 flex h-[48%] min-h-0 shrink-0 flex-col border-t bg-white dark:bg-neutral-900 md:order-1 md:h-full md:w-96 md:border-r md:border-t-0">
         <button
           type="button"
-          className="flex items-center justify-between border-b px-4 py-2 text-sm font-medium md:hidden"
+          className={`${tab === "all" && !detail ? "flex" : "hidden"} items-center justify-between border-b px-4 py-2 text-sm font-medium md:hidden`}
           aria-expanded={filtersOpen}
           onClick={() => setFiltersOpen((o) => !o)}
         >
@@ -141,31 +147,67 @@ function Discovery({ mapEnabled, geocode }: { mapEnabled: boolean; geocode?: Geo
         </button>
         <div className="min-h-0 flex-1 overflow-y-auto">
           {detail ? (
-            <EventDetail event={detail} onBack={() => setSelected(null)} />
-          ) : (
-            <>
-              <div className={`${filtersOpen ? "block" : "hidden"} border-b md:block`}>
-                <FiltersPanel
-                  filters={filters}
-                  onChange={setFilters}
-                  centerLabel={center.label}
-                  onUseMyLocation={locateUser}
-                  onSearchPlace={searchPlace}
-                />
-              </div>
-              {venue && (
-                <div className="flex items-center justify-between gap-2 border-b bg-neutral-50 px-4 py-2 text-xs dark:bg-neutral-800">
-                  <span className="min-w-0 truncate">
-                    <strong>{venue.venueName ?? "This venue"}</strong>: {venue.events.length} events
-                  </span>
-                  <button type="button" className="shrink-0 underline" onClick={() => setVenueKey(null)}>
-                    Show all
-                  </button>
+            <EventDetail
+              event={detail}
+              onBack={() => setSelected(null)}
+              onRsvpChange={() => setRsvpVersion((v) => v + 1)}
+            />
+          ) : null}
+          <div hidden={Boolean(detail)}>
+            <div role="tablist" aria-label="Event views" className="flex border-b text-sm">
+              {(
+                [
+                  ["all", "All events"],
+                  ["for-you", "For you"],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === id}
+                  onClick={() => {
+                    setTab(id);
+                    setVenueKey(null);
+                  }}
+                  className={`flex-1 border-b-2 px-4 py-2 font-medium ${tab === id ? "border-neutral-900 dark:border-neutral-100" : "border-transparent text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200"}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            {tab === "for-you" ? (
+              <ForYou
+                center={center.point}
+                radiusKm={filters.radiusKm ?? FOR_YOU_RADIUS_KM}
+                refreshKey={rsvpVersion}
+                onSelect={selectEvent}
+              />
+            ) : (
+              <>
+                <div className={`${filtersOpen ? "block" : "hidden"} border-b md:block`}>
+                  <FiltersPanel
+                    filters={filters}
+                    onChange={setFilters}
+                    centerLabel={center.label}
+                    onUseMyLocation={locateUser}
+                    onSearchPlace={searchPlace}
+                  />
                 </div>
-              )}
-              <EventList events={listedEvents} loading={loading} error={error} selectedId={null} onSelect={selectEvent} />
-            </>
-          )}
+                {venue && (
+                  <div className="flex items-center justify-between gap-2 border-b bg-neutral-50 px-4 py-2 text-xs dark:bg-neutral-800">
+                    <span className="min-w-0 truncate">
+                      <strong>{venue.venueName ?? "This venue"}</strong>: {venue.events.length} events
+                    </span>
+                    <button type="button" className="shrink-0 underline" onClick={() => setVenueKey(null)}>
+                      Show all
+                    </button>
+                  </div>
+                )}
+                <EventList events={listedEvents} loading={loading} error={error} selectedId={null} onSelect={selectEvent} />
+              </>
+            )}
+          </div>
         </div>
       </aside>
 

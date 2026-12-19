@@ -109,3 +109,14 @@ export type MapEvent = {
   priceMax: string | null;
   currency: string | null;
 };
+
+/** A "For you" pick: a map event plus its rank score and why it was picked. */
+export type RecommendedEvent = MapEvent & {
+  distanceKm: number;
+  /** 0..1, higher is better. */
+  score: number;
+  /** Short reasons shown under the title, e.g. "You like comedy", "1.2 km away". */
+  reasons: string[];
+};
+
+export type RsvpStatus = "going" | "interested";

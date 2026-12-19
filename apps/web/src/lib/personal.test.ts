@@ -1,0 +1,34 @@
+import { describe, expect, it } from "vitest";
+import { FOR_YOU_RADIUS_KM, interestsBodySchema, parseRecommendationQuery, rsvpBodySchema } from "./personal";
+
+describe("parseRecommendationQuery", () => {
+  const parse = (q: string) => parseRecommendationQuery(new URLSearchParams(q));
+
+  it("defaults the radius", () => {
+    expect(parse("near=-75.16,39.95")).toEqual({
+      ok: true,
+      query: { near: { lng: -75.16, lat: 39.95, radiusKm: FOR_YOU_RADIUS_KM }, limit: undefined },
+    });
+  });
+
+  it("rejects bad input", () => {
+    expect(parse("").ok).toBe(false);
+    expect(parse("near=-75.16").ok).toBe(false);
+    expect(parse("near=200,39").ok).toBe(false);
+    expect(parse("near=-75,39&radiusKm=0").ok).toBe(false);
+    expect(parse("near=-75,39&limit=500").ok).toBe(false);
+  });
+});
+
+describe("body schemas", () => {
+  it("accepts known categories only", () => {
+    expect(interestsBodySchema.safeParse({ categoryIds: ["music", "comedy"] }).success).toBe(true);
+    expect(interestsBodySchema.safeParse({ categoryIds: ["polka"] }).success).toBe(false);
+  });
+
+  it("accepts going, interested or null", () => {
+    expect(rsvpBodySchema.safeParse({ status: null }).success).toBe(true);
+    expect(rsvpBodySchema.safeParse({ status: "going" }).success).toBe(true);
+    expect(rsvpBodySchema.safeParse({ status: "maybe" }).success).toBe(false);
+  });
+});
