@@ -4,7 +4,7 @@ import { useState } from "react";
 
 type EmailResult = { recipient: string; sent: boolean };
 
-export function InviteForm({ eventId }: { eventId?: string }) {
+export function InviteForm({ eventId, eventTitle }: { eventId?: string; eventTitle?: string }) {
   const [emails, setEmails] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -52,6 +52,7 @@ export function InviteForm({ eventId }: { eventId?: string }) {
 
   return (
     <div className="mt-4 flex flex-col gap-4">
+      {eventTitle ? <p className="text-sm">Inviting friends to <strong>{eventTitle}</strong></p> : null}
       <div className="flex flex-col gap-2">
         <label className="text-sm font-medium" htmlFor="emails">
           Email (up to 10, separated by commas)

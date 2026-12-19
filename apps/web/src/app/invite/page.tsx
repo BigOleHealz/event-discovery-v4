@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { z } from "zod";
 import { getSessionUser } from "@/lib/invite-session";
-import { getInviteStats } from "@/lib/invites";
+import { eventTitle, getInviteStats } from "@/lib/invites";
 import { InviteForm } from "./invite-form";
 
-export default function InviteHome() {
+export default function InviteHome({ searchParams }: PageProps<"/invite">) {
   return (
     <main className="mx-auto max-w-xl p-6">
       <Link href="/" className="text-sm underline">
@@ -12,19 +13,23 @@ export default function InviteHome() {
       </Link>
       <h1 className="mt-4 text-xl font-semibold">Invite friends</h1>
       <Suspense fallback={<p className="mt-4 text-sm text-neutral-500">Loading…</p>}>
-        <Content />
+        <Content searchParams={searchParams} />
       </Suspense>
     </main>
   );
 }
 
-async function Content() {
+async function Content({ searchParams }: { searchParams: Promise<{ eventId?: string | string[] }> }) {
   const user = await getSessionUser();
   if (!user) return <p className="mt-4 text-sm text-neutral-600">Sign in on the map page to invite friends.</p>;
+  const { eventId: rawEventId } = await searchParams;
+  const parsedId = z.uuid().safeParse(rawEventId);
+  const title = parsedId.success ? await eventTitle(parsedId.data) : null;
+  const eventId = title ? parsedId.data : undefined;
   const stats = await getInviteStats(user.id);
   return (
     <>
-      <InviteForm />
+      <InviteForm eventId={eventId} eventTitle={title ?? undefined} />
       <h2 className="mt-8 text-lg font-semibold">Your invites</h2>
       <dl className="mt-3 grid grid-cols-4 gap-3 text-center">
         {[
