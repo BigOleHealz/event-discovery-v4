@@ -1,0 +1,21 @@
+{
+  "name": "event-discovery",
+  "private": true,
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @event-discovery/web dev",
+    "build": "pnpm --filter @event-discovery/web build",
+    "lint": "pnpm -r lint",
+    "typecheck": "pnpm -r typecheck",
+    "db:up": "docker compose up -d db",
+    "db:down": "docker compose down",
+    "db:generate": "pnpm --filter @event-discovery/db generate",
+    "db:migrate": "pnpm --filter @event-discovery/db migrate",
+    "db:seed": "pnpm --filter @event-discovery/db seed",
+    "worker": "pnpm --filter @event-discovery/worker start",
+    "test": "pnpm -r test"
+  }
+}

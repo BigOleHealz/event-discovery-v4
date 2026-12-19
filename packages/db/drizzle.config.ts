@@ -1,0 +1,15 @@
+import { defineConfig } from "drizzle-kit";
+
+try {
+  process.loadEnvFile("../../.env");
+} catch {
+  // no .env; rely on the environment
+}
+
+export default defineConfig({
+  dialect: "postgresql",
+  schema: "./src/schema.ts",
+  out: "./migrations",
+  casing: "snake_case",
+  dbCredentials: { url: process.env.DATABASE_URL ?? "" },
+});

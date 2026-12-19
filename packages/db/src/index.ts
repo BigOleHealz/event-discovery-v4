@@ -1,0 +1,8 @@
+export * from "./client";
+export * from "./queries";
+export * from "./categories";
+export * from "./types";
+export * as schema from "./schema";
+export * from "./geo";
+// Re-exported so apps use the same drizzle-orm instance as the schema.
+export { and, asc, desc, eq, gt, gte, inArray, isNull, lt, lte, ne, not, or, sql } from "drizzle-orm";
