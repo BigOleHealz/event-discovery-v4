@@ -103,3 +103,11 @@ describe("keyword categories", () => {
     expect(categorizeByRules("Low Cut Connie")).toBeUndefined();
   });
 });
+
+describe("robots.txt Crawl-delay", () => {
+  it("reads a delay set before any User-agent line, and one in our group", () => {
+    expect(parseRobots("Crawl-delay: 10\n\nUser-agent: *\nDisallow:\n", "EventDiscoveryBot/0.1").crawlDelaySeconds).toBe(10);
+    expect(parseRobots("User-agent: EventDiscoveryBot\nCrawl-delay: 5\n\nUser-agent: *\nCrawl-delay: 30\n", "EventDiscoveryBot/0.1").crawlDelaySeconds).toBe(5);
+    expect(parseRobots("User-agent: *\nDisallow: /x\n", "EventDiscoveryBot/0.1").crawlDelaySeconds).toBeUndefined();
+  });
+});

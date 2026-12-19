@@ -2,11 +2,13 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { normalizedEventSchema } from "@event-discovery/db/types";
 import { type AegEvent, normalizeAegEvent } from "../src/adapters/aeg-venues";
+import { normalizeCityWineryEvent } from "../src/adapters/city-winery";
 import { detailLinks, normalizeJsonLdEvent } from "../src/adapters/jsonld-venues";
 import { sameStreetAddress } from "../src/lib/address";
 import { categoryAtVenue } from "../src/pipeline/categorize";
 import { PHILLY_AEG_VENUES } from "../src/sources/philly-aeg";
-import { PHILLY_ROCKHOUSE_VENUES } from "../src/sources/philly-venues";
+import { PHILLY_JSONLD_VENUES, PHILLY_ROCKHOUSE_VENUES } from "../src/sources/philly-venues";
+import { RENDERED_VENUES } from "../src/sources/philly-rendered";
 
 const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8");
 
@@ -69,6 +71,43 @@ describe("venues whose event pages carry the JSON-LD", () => {
     // "Kids" in a band name doesn't make it a family event at a music venue.
     expect(e.categoryId).toBe("music");
     expect(e.startsAt.toISOString()).toBe("2027-03-11T00:00:00.000Z");
+  });
+});
+
+describe("City Winery", () => {
+  const venue = { name: "City Winery Philadelphia", url: "https://citywinery.com/pages/events/philadelphia", address: "990 Filbert St", lat: 39.9525, lng: -75.1563 };
+  const events = (JSON.parse(fixture("city-winery.json")).events as Record<string, unknown>[]).map((n) => normalizeCityWineryEvent(n, venue)!);
+
+  it("keeps both sets of a show, reads the Central-time offset correctly and fixes the ticket host", () => {
+    const [early, late] = events;
+    expect(normalizedEventSchema.safeParse(early).success).toBe(true);
+    // 15:00-06:00 is 4 pm in Philadelphia, as the site shows.
+    expect(early!.startsAt.toISOString()).toBe("2026-12-20T21:00:00.000Z");
+    expect(late!.externalId).not.toBe(early!.externalId);
+    expect(early!.url).toMatch(/^https:\/\/tickets\.citywinery\.com\/event\//);
+    expect(early).toMatchObject({ title: "Damien Escobar", categoryId: "music", venue: { name: "City Winery Philadelphia", address: "990 Filbert St", lat: 39.9525 } });
+  });
+
+  it("categorises from the site's genres", () => {
+    expect(events[2]!.categoryId).toBe("comedy");
+  });
+});
+
+describe("show-page link patterns", () => {
+  it("picks Wilma show pages but not the archive or feed", () => {
+    const wilma = PHILLY_JSONLD_VENUES.find((v) => v.name === "Wilma Theater")!;
+    const html = `<a href="https://wilmatheater.org/event/">All</a><a href="https://wilmatheater.org/event/feed/">RSS</a>
+      <a href="https://wilmatheater.org/event/the-animal-farm-project/">Animal Farm</a><a href="https://wilmatheater.org/event/fete-2026/">Fete</a>`;
+    expect(detailLinks(html, wilma.url, wilma.detailLinks!)).toEqual([
+      "https://wilmatheater.org/event/the-animal-farm-project/",
+      "https://wilmatheater.org/event/fete-2026/",
+    ]);
+  });
+
+  it("picks Arden production pages", () => {
+    const arden = RENDERED_VENUES.find((v) => v.name === "Arden Theatre")!;
+    const html = `<a href="https://ardentheatre.org/production/nativegardens/">Native Gardens</a><a href="https://ardentheatre.org/productions/past-productions/">Past</a>`;
+    expect(detailLinks(html, arden.url, arden.detailLinks!)).toEqual(["https://ardentheatre.org/production/nativegardens/"]);
   });
 });
 

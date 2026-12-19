@@ -87,6 +87,16 @@ export const PHILLY_JSONLD_VENUES: VenuePage[] = [
     categoryId: "comedy",
     note: "SeatEngine site, like Chris' Jazz Cafe. 78 event pages listed, 2026-12-19.",
   },
+  {
+    name: "Wilma Theater",
+    url: "https://wilmatheater.org/event/",
+    detailLinks: "^https://wilmatheater\\.org/event/(?!feed/)[^/?#]+/$",
+    address: "265 S Broad St",
+    lat: 39.9473,
+    lng: -75.1646,
+    defaultCategoryId: "arts-theatre",
+    note: "Each show page has one TheaterEvent per performance (13 for The Animal Farm Project), 2026-12-19.",
+  },
 ];
 
 /**

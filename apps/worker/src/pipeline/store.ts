@@ -16,6 +16,7 @@ export const SOURCE_PRIORITY: Record<string, number> = {
   "jsonld-venues": 2,
   "etix-venues": 2,
   "axs-venues": 2,
+  "city-winery": 2,
   "phila-gov-calendars": 3,
   "free-library": 3,
   seed: 9,

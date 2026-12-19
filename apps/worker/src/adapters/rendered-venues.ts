@@ -5,7 +5,7 @@ import { parseLocalIso } from "../lib/time";
 import { categoryAtVenue } from "../pipeline/categorize";
 import { type ExtractedEvent, extractEventsWithLlm } from "../pipeline/extract";
 import type { VenuePage } from "../sources/philly-venues";
-import { eventExternalId, eventsFromHtml, uniqueByPerformance } from "./jsonld-venues";
+import { detailLinks, eventExternalId, eventsFromHtml, uniqueByPerformance } from "./jsonld-venues";
 import { type AdapterContext, type SourceAdapter, SourceSkipped } from "./types";
 
 export type Place = { name: string; address: string; lat?: number; lng?: number };
@@ -55,15 +55,27 @@ export function renderedVenuesAdapter(
         }
       }
       if (failures === venues.length) throw new Error("every venue page failed");
-      if (needKey === venues.length) throw new SourceSkipped("pages have no JSON-LD and ANTHROPIC_API_KEY is not set");
+      if (needKey > 0 && needKey + failures === venues.length) {
+        throw new SourceSkipped(`pages have no JSON-LD and ANTHROPIC_API_KEY is not set${failures ? ` (${failures} also failed to load)` : ""}`);
+      }
     },
   };
 }
 
 /** Events from one venue's pages, or null when they need Claude and there is no key. */
 async function eventsFromVenue(sourceId: string, venue: RenderedVenuePage, renderer: PageRenderer, ctx: AdapterContext): Promise<NormalizedEvent[] | null> {
-  const urls = [venue.url, ...(venue.extraUrls ?? [])];
   const out: NormalizedEvent[] = [];
+  let urls = [venue.url, ...(venue.extraUrls ?? [])];
+  if (venue.detailLinks) {
+    // The list page only names the shows; each show's own page has its dates.
+    const pages: string[] = [];
+    for (const url of urls) {
+      const list = await renderer.render(url, venue, ctx.signal);
+      pages.push(...detailLinks(list.html, list.url, venue.detailLinks));
+    }
+    urls = [...new Set(pages)].slice(0, venue.maxDetailPages ?? 20);
+    ctx.log(`${venue.name}: ${urls.length} show pages`);
+  }
   for (const url of urls) {
     const page = await renderer.render(url, venue, ctx.signal);
     if (!venue.forceLlm) {

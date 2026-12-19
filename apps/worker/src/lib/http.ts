@@ -1,4 +1,4 @@
-import { parseRobots } from "./robots";
+import { parseRobots, type RobotsCheck } from "./robots";
 
 /** Set WORKER_USER_AGENT to add a contact URL or email once the app has a public home. */
 export const USER_AGENT = process.env.WORKER_USER_AGENT || "EventDiscoveryBot/0.1 (event listings for a local map)";
@@ -54,10 +54,12 @@ export function createHttpClient(options: Options = {}): HttpClient {
   const retries = options.retries ?? 2;
   const doFetch = options.fetchImpl ?? fetch;
   const nextSlot = new Map<string, number>();
-  const robots = new Map<string, Promise<(path: string) => boolean>>();
+  const robots = new Map<string, Promise<RobotsCheck>>();
+  /** Crawl-delay from a host's robots.txt, once read; capped so one site can't stall a run. */
+  const crawlDelayMs = new Map<string, number>();
 
   async function throttle(host: string, signal?: AbortSignal) {
-    const gap = options.hostIntervalMs?.[host] ?? minInterval;
+    const gap = Math.max(options.hostIntervalMs?.[host] ?? minInterval, crawlDelayMs.get(host) ?? 0);
     const now = Date.now();
     const at = Math.max(now, nextSlot.get(host) ?? 0);
     nextSlot.set(host, at + gap);
@@ -106,7 +108,7 @@ export function createHttpClient(options: Options = {}): HttpClient {
     }
   }
 
-  async function loadRobots(u: URL, signal?: AbortSignal) {
+  async function loadRobots(u: URL, signal?: AbortSignal): Promise<RobotsCheck> {
     try {
       const res = await doFetch(`${u.protocol}//${u.host}/robots.txt`, {
         headers: { "user-agent": USER_AGENT },
@@ -114,7 +116,9 @@ export function createHttpClient(options: Options = {}): HttpClient {
       });
       // No robots.txt (4xx) means everything is allowed.
       if (!res.ok) return () => true;
-      return parseRobots(await res.text(), USER_AGENT);
+      const check = parseRobots(await res.text(), USER_AGENT);
+      if (check.crawlDelaySeconds) crawlDelayMs.set(u.host, Math.min(check.crawlDelaySeconds, 60) * 1000);
+      return check;
     } catch {
       return () => true;
     }
