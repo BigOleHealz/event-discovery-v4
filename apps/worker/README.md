@@ -19,7 +19,7 @@ Each run also records `last_run_at`, `last_status` and `last_event_count` on the
 | Source id | Adapter | Needs |
 | --- | --- | --- |
 | `ticketmaster` | Discovery API, 20 miles around City Hall, 90 days ahead, in 7-day windows | `TICKETMASTER_API_KEY` (skipped without it) |
-| `phila-gov-calendars` | Lists the city's public Google Calendars, keeps event calendars (Special Events, Parks & Rec, LOVE Park, the Oval, ...) by name, reads each as iCal and expands repeats | nothing |
+| `phila-gov-calendars` | Reads the city's consumer-facing public Google Calendars (Special Events, Parks & Rec, LOVE Park, the Oval, Ring It On, Juneteenth, Black History Month; list in the adapter) as iCal and expands repeats. `config.discover: true` re-lists them from api.phila.gov, which refuses some cloud IPs | nothing |
 | `free-library` | Free Library RSS feeds (all events + author events) | nothing |
 | `jsonld-venues` | Reads schema.org `Event` JSON-LD from each page in `src/sources/philly-venues.ts` | nothing |
 

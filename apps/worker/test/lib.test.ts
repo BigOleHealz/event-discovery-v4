@@ -94,6 +94,8 @@ describe("keyword categories", () => {
     ["Late Night Techno with DJ Sets", "nightlife"],
     ["Ice Skating Night", "outdoors-fitness"],
     ["Christmas Village", "festivals-fairs"],
+    ["2026 Audubon Christmas Bird Count", "outdoors-fitness"],
+    ["After School Adventures", "family"],
   ])("%s → %s", (title, category) => {
     expect(categorizeByRules(title)).toBe(category);
   });

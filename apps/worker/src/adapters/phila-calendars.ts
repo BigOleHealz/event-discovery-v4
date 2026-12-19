@@ -17,31 +17,52 @@ export type CityCalendar = {
 };
 
 export type PhilaCalendarsConfig = {
-  /** Calendars to read. When empty, the adapter lists all city calendars and keeps those matching `include`. */
+  /**
+   * Calendars to read. Defaults to CITY_CALENDARS. Set `discover: true` to list every
+   * city calendar from the API instead and keep those matching `include`.
+   */
   calendars?: CityCalendar[];
+  discover?: boolean;
   /** Case-insensitive patterns on the calendar name. Most of the city's 147 calendars are civic meetings. */
   include: string[];
   exclude: string[];
 };
 
 const DEFAULTS: PhilaCalendarsConfig = {
-  include: ["special events", "parks (&|and) rec", "love park", "\\boval\\b", "ring it on", "dilworth", "festival"],
-  exclude: ["meeting", "board", "commission", "hearing", "council", "committee", "zoning", "closure"],
+  include: ["special events", "parks (&|and) rec", "love park", "\\boval\\b", "ring it on", "dilworth", "festival", "juneteenth", "history month"],
+  exclude: ["meeting", "board", "commission", "hearing", "council", "committee", "zoning", "closure", "wedding"],
 };
 
-/** Venue and category hints for calendars we know. Matched by name pattern. */
+const LOVE_PARK = { name: "LOVE Park", address: "1599 John F Kennedy Blvd", lat: 39.9541, lng: -75.1653 };
+const OVAL = { name: "The Oval", address: "2451 Benjamin Franklin Pkwy" };
+
+/**
+ * The city's public, consumer-facing calendars. Picked from the 108 ids the list API
+ * returned on 2026-12-19 (the rest are boards, hearings and schools). The list API
+ * refuses some cloud IPs, so these are read straight from Google Calendar.
+ */
+export const CITY_CALENDARS: CityCalendar[] = [
+  { id: "tgsk3fjktsup9tp4je8lfbanus@group.calendar.google.com", name: "Office of Special Events" },
+  { id: "3efanutsrofqu273785lh789ko@group.calendar.google.com", name: "Philadelphia Parks & Recreation" },
+  { id: "rvua773ubdecb44n1ienf6kjeo@group.calendar.google.com", name: "Love Park events", defaultVenue: LOVE_PARK },
+  { id: "c_87a5fb2888cbb0d71559573e11b0a6c270183c11e0027079a52434518e229bcb@group.calendar.google.com", name: "The Oval pop-up festival", defaultVenue: OVAL },
+  { id: "ff452dfea965269023b9179a8c36c3f8ab95268c20056ed0db66a277a1919565@group.calendar.google.com", name: "Ring It On" },
+  { id: "34uoeqtiev2b06o9rt9bqb3lpk@group.calendar.google.com", name: "Juneteenth" },
+  { id: "6kfp8odc1an5o5sl874rr3hhck@group.calendar.google.com", name: "Black History Month" },
+];
+
+/** Venue hints for calendars found through discovery. Matched by name pattern. */
 const KNOWN: { match: RegExp; defaultVenue?: CityCalendar["defaultVenue"]; categoryId?: CategoryId }[] = [
-  { match: /love park/i, defaultVenue: { name: "LOVE Park", address: "1599 John F Kennedy Blvd", lat: 39.9541, lng: -75.1653 } },
-  { match: /\boval\b/i, defaultVenue: { name: "The Oval", address: "2451 Benjamin Franklin Pkwy" } },
+  { match: /love park/i, defaultVenue: LOVE_PARK },
+  { match: /\boval\b/i, defaultVenue: OVAL },
   { match: /dilworth/i, defaultVenue: { name: "Dilworth Park", address: "1 S 15th St" } },
-  { match: /parks (&|and) rec/i, categoryId: "outdoors-fitness" },
 ];
 
 export const philaCalendars: SourceAdapter = {
   sourceId: "phila-gov-calendars",
   async *fetchEvents(source, ctx) {
     const cfg = { ...DEFAULTS, ...(source.config as Partial<PhilaCalendarsConfig>) };
-    const calendars = cfg.calendars?.length ? cfg.calendars : await listCalendars(ctx, cfg);
+    const calendars = cfg.calendars?.length ? cfg.calendars : cfg.discover ? await listCalendars(ctx, cfg) : CITY_CALENDARS;
     ctx.log(`reading ${calendars.length} calendars: ${calendars.map((c) => c.name).join("; ")}`);
 
     for (const cal of calendars) {
@@ -63,7 +84,7 @@ async function listCalendars(ctx: AdapterContext, cfg: PhilaCalendarsConfig): Pr
     body = await ctx.http.json<unknown>(LIST_URL, { signal: ctx.signal });
   } catch (err) {
     // The list API sits behind CloudFront, which refuses some cloud IP ranges.
-    throw new Error(`${(err as Error).message}. Set sources.config.calendars to read the calendars without the list API.`);
+    throw new Error(`${(err as Error).message}. Leave sources.config.discover off to use the built-in calendar list.`);
   }
   const include = cfg.include.map((p) => new RegExp(p, "i"));
   const exclude = cfg.exclude.map((p) => new RegExp(p, "i"));
@@ -101,6 +122,8 @@ export function extractCalendars(body: unknown): { id: string; name: string }[] 
 export function* icalToEvents(text: string, cal: CityCalendar, from: Date, until: Date): Generator<NormalizedEvent> {
   for (const o of parseIcal(text, from, until)) {
     if (!o.summary) continue;
+    // The LOVE Park calendar lists City Hall wedding slots, which aren't public events.
+    if (/\bweddings?\b/i.test(o.summary)) continue;
     const loc = o.location ? parseLocationText(o.location) : null;
     const venue = loc ?? cal.defaultVenue;
     if (!venue) continue;
