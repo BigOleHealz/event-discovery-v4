@@ -5,6 +5,7 @@ import { cleanTitle, cleanUrl, excerpt } from "../lib/text";
 import { hasTime, parseLocalIso } from "../lib/time";
 import { isEventNode, extractJsonLd, str, types } from "../parse/jsonld";
 import { PHILLY_JSONLD_VENUES, type VenuePage } from "../sources/philly-venues";
+import { categorizeByRules } from "../pipeline/categorize";
 import type { SourceAdapter } from "./types";
 
 export type JsonLdVenuesConfig = {
@@ -65,12 +66,19 @@ export function normalizeJsonLdEvent(node: Record<string, unknown>, pageUrl: str
   // A date-only end ("2027-01-05") means the whole day.
   if (endsAt && endRaw && !hasTime(endRaw)) endsAt = new Date(endsAt.getTime() + 86_400_000 - 60_000);
   if (endsAt && endsAt <= startsAt) endsAt = undefined;
+  // Ticket packs, memberships and season promos are listed as month-long "events".
+  if (endsAt && endsAt.getTime() - startsAt.getTime() > 14 * 86_400_000 && !types(node).some((t) => t === "exhibitionevent" || t === "festival")) {
+    return null;
+  }
 
   const url = cleanUrl(str(node.url, "url") ?? str(node.url), pageUrl) ?? cleanUrl(str(node["@id"], "@id"), pageUrl);
   const place = placeOf(node.location);
   const offers = offersOf(node.offers);
   const status = String(node.eventStatus ?? "").toLowerCase();
 
+  // A place with only a name ("Black Box") is usually a room at the venue. Only a place
+  // with its own address or coordinates counts as somewhere else.
+  const atVenue = !place || (!place.address && place.lat == null) || place.name?.toLowerCase() === venue.name.toLowerCase();
   const externalId = url && url !== pageUrl ? url : `${pageUrl}#${hash(`${title}|${startsAt.toISOString()}`)}`;
   return {
     sourceId: "jsonld-venues",
@@ -79,16 +87,24 @@ export function normalizeJsonLdEvent(node: Record<string, unknown>, pageUrl: str
     url: url ?? pageUrl,
     title: cleanTitle(title),
     description: excerpt(str(node.description)),
-    categoryId: venue.categoryId && isCategoryId(venue.categoryId) ? venue.categoryId : categoryFromType(node),
+    categoryId:
+      venue.categoryId && isCategoryId(venue.categoryId)
+        ? venue.categoryId
+        : (categoryFromType(node) ?? categorizeByRules(title) ?? venue.defaultCategoryId),
     startsAt,
     endsAt,
     venue: {
-      name: place?.name && !isOnline(place.name) ? place.name : venue.name,
-      address: place?.address ?? venue.address,
-      city: place?.city ?? "Philadelphia",
-      region: place?.region ?? "PA",
+      name: atVenue || !place?.name || isOnline(place.name) ? venue.name : place.name,
+      address: place?.address ?? (atVenue ? venue.address : undefined),
+      // A free-text address elsewhere carries its own city; don't append Philadelphia to it.
+      city: place?.city ?? (atVenue ? "Philadelphia" : undefined),
+      region: place?.region ?? (atVenue ? "PA" : undefined),
       postalCode: place?.postalCode,
-      ...(place?.lat != null && place.lng != null ? { lat: place.lat, lng: place.lng } : venue.lat != null ? { lat: venue.lat, lng: venue.lng } : {}),
+      ...(place?.lat != null && place.lng != null
+        ? { lat: place.lat, lng: place.lng }
+        : atVenue && venue.lat != null
+          ? { lat: venue.lat, lng: venue.lng }
+          : {}),
     },
     imageUrl: cleanUrl(str(node.image, "url") ?? str(node.image), pageUrl),
     ...offers,

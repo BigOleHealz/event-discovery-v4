@@ -34,7 +34,8 @@ export function excerpt(text: string | undefined | null, max = 280): string | un
 
 /** Plain text for a title: entities decoded, whitespace collapsed. */
 export function cleanTitle(title: string): string {
-  return htmlToText(title).replace(/\s+/g, " ").trim();
+  // Some CMSs leave PHP-style escaped quotes, e.g. Class of \'91.
+  return htmlToText(title).replace(/\\(['"])/g, "$1").replace(/\s+/g, " ").trim();
 }
 
 const STOP_WORDS = new Set([

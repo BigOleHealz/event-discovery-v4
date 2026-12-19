@@ -58,7 +58,13 @@ export const philaCalendars: SourceAdapter = {
 };
 
 async function listCalendars(ctx: AdapterContext, cfg: PhilaCalendarsConfig): Promise<CityCalendar[]> {
-  const body = await ctx.http.json<unknown>(LIST_URL, { signal: ctx.signal });
+  let body: unknown;
+  try {
+    body = await ctx.http.json<unknown>(LIST_URL, { signal: ctx.signal });
+  } catch (err) {
+    // The list API sits behind CloudFront, which refuses some cloud IP ranges.
+    throw new Error(`${(err as Error).message}. Set sources.config.calendars to read the calendars without the list API.`);
+  }
   const include = cfg.include.map((p) => new RegExp(p, "i"));
   const exclude = cfg.exclude.map((p) => new RegExp(p, "i"));
   return extractCalendars(body)

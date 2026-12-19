@@ -70,6 +70,8 @@ export function parseFreeLibraryRss(text: string): NormalizedEvent[] {
     const branch = title.slice(dash + 3).trim();
     const startsAt = parseUsDateTime(item.startdate, item.starttime);
     if (!name || !branch || !startsAt) continue;
+    // Branches are closed overnight; times like "1:00 A.M." are placeholders for "time not set".
+    if (localHour(startsAt) < 6) continue;
 
     const description = item.description ? stripTrailer(htmlToText(item.description), branch) : undefined;
     out.push({
@@ -91,16 +93,25 @@ export function parseFreeLibraryRss(text: string): NormalizedEvent[] {
 /** Descriptions end with "<date> <time> - <branch>"; drop that repeat. */
 function stripTrailer(text: string, branch: string) {
   const escaped = branch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const trailer = new RegExp(`\\s*\\d{1,2}/\\d{1,2}/\\d{2,4}\\s+\\d{1,2}:\\d{2}\\s*[AP]\\.?\\s*M\\.?\\s*-\\s*${escaped}\\s*$`, "i");
+  const trailer = new RegExp(`\\s*\\d{1,2}/\\d{1,2}/\\d{2,4},?\\s+\\d{1,2}:\\d{2}\\s*[AP]\\.?\\s*M\\.?\\s*-\\s*${escaped}\\s*$`, "i");
   return text.replace(trailer, "").trim();
 }
 
-/** Library programs are talks and classes unless they are clearly for kids or exercise. */
-export function freeLibraryCategory(title: string, description: string): CategoryId {
-  const t = `${title} ${description}`.toLowerCase();
-  if (/\b(storytime|story time|toddler|preschool|kids?|children|family|teens?|lego|baby|babies)\b/.test(t)) return "family";
+/**
+ * Library programs are talks and classes unless the title says they are for kids,
+ * exercise, film or music. Descriptions are too loose to use ("six children at home").
+ */
+export function freeLibraryCategory(title: string, description = ""): CategoryId {
+  const t = title.toLowerCase();
+  if (/\b(author|book talk|in conversation)\b/.test(t)) return "education-talks";
+  if (/\b(storytime|story time|toddlers?|preschool|kids?|children'?s?|family|teens?|tweens?|lego|baby|babies|playgroup)\b/.test(t)) return "family";
+  if (/\b(ages? \d|grades? k|for kids)\b/i.test(description.slice(0, 200))) return "family";
   if (/\b(yoga|tai chi|zumba|fitness|exercise|walk(ing)? club)\b/.test(t)) return "outdoors-fitness";
   if (/\b(film|movie|screening|cinema)\b/.test(t)) return "film";
-  if (/\b(concert|music|jazz|choir|piano)\b/.test(title.toLowerCase())) return "music";
+  if (/\b(concert|music|jazz|choir|piano)\b/.test(t)) return "music";
   return "education-talks";
+}
+
+function localHour(d: Date): number {
+  return Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" }).format(d));
 }

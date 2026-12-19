@@ -11,6 +11,8 @@ export type VenuePage = {
   lng?: number;
   /** Forces a category for every event at this venue (e.g. a comedy club). */
   categoryId?: CategoryId;
+  /** Used when neither the page nor the keyword rules give a category (e.g. music for a music venue). */
+  defaultCategoryId?: CategoryId;
   enabled?: boolean;
   /** Free-text note: how it was checked and when. */
   note?: string;
@@ -24,10 +26,11 @@ export type VenuePage = {
 export const PHILLY_JSONLD_VENUES: VenuePage[] = [
   {
     name: "Underground Arts",
-    url: "https://www.undergroundarts.org/",
+    url: "https://undergroundarts.org/",
     address: "1200 Callowhill St",
     lat: 39.9603,
     lng: -75.158,
-    note: "64 Event objects on the homepage, checked in a browser 2026-12-19",
+    defaultCategoryId: "music",
+    note: "64 Event objects on the homepage, checked in a browser 2026-12-19. www. redirects to the bare domain.",
   },
 ];

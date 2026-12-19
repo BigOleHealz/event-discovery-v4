@@ -96,7 +96,7 @@ describe("free library rss", () => {
   const events = parseFreeLibraryRss(fixture("free-library.xml"));
 
   it("splits the branch off the title and reads the local date and time", () => {
-    expect(events).toHaveLength(3);
+    expect(events).toHaveLength(4);
     events.forEach(valid);
     expect(events[0]).toMatchObject({
       externalId: "181622",
@@ -116,14 +116,21 @@ describe("free library rss", () => {
     expect(events[2]!.description).toBe("Author talk & signing.");
     expect(events[2]!.startsAt.toISOString()).toBe("2027-01-12T21:00:00.000Z");
   });
+
+  it("skips placeholder overnight times and categorises by title, not loose description words", () => {
+    expect(events.find((e) => e.externalId === "185776")).toBeUndefined();
+    expect(events[3]).toMatchObject({ title: "Fishtown Library Book Club", categoryId: "education-talks", description: "Families welcome. Discuss this month's book." });
+  });
 });
 
 describe("json-ld venue pages", () => {
-  const venue = { name: "Underground Arts", url: "https://www.undergroundarts.org/", address: "1200 Callowhill St", lat: 39.9603, lng: -75.158 };
+  const venue = {
+    name: "Underground Arts", url: "https://www.undergroundarts.org/", address: "1200 Callowhill St", lat: 39.9603, lng: -75.158, defaultCategoryId: "music" as const,
+  };
   const events = eventsFromHtml(fixture("venue.html"), venue.url, venue);
 
   it("reads Event nodes from @graph and arrays, skipping bad JSON and dateless events", () => {
-    expect(events.map((e) => e.title)).toEqual(["Low Cut Connie", "Drag Brunch"]);
+    expect(events.map((e) => e.title)).toEqual(["Low Cut Connie", "Drag Brunch", "Vinyl Market", "Grunge Night: Class of '91"]);
     events.forEach(valid);
   });
 
@@ -143,7 +150,16 @@ describe("json-ld venue pages", () => {
     expect(lcc!.startsAt.toISOString()).toBe("2027-01-10T01:00:00.000Z");
     // No offset in startDate: read as Philadelphia time. Location given as a bare string.
     expect(brunch!.startsAt.toISOString()).toBe("2027-01-10T16:00:00.000Z");
-    expect(brunch).toMatchObject({ status: "cancelled", venue: { name: "Black Box", address: "1200 Callowhill St" } });
+    // A bare room name stays at the venue.
+    expect(brunch).toMatchObject({ status: "cancelled", venue: { name: "Underground Arts", address: "1200 Callowhill St", lat: 39.9603 } });
     expect(brunch!.externalId).toMatch(/^https:\/\/www\.undergroundarts\.org\/#[0-9a-f]{16}$/);
+  });
+
+  it("doesn't give an off-site event the venue's address, and falls back to the venue's category", () => {
+    const vinyl = events[2]!;
+    expect(vinyl.venue).toEqual({ name: "Russo Music", address: "1989 Arena Dr, Hamilton, NJ", city: undefined, region: undefined, postalCode: undefined });
+    const grunge = events[3]!;
+    expect(grunge.categoryId).toBe("music");
+    expect(grunge.venue).toMatchObject({ name: "Underground Arts", lat: 39.9603 });
   });
 });

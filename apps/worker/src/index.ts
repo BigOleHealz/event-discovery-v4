@@ -70,6 +70,7 @@ console.table(
     new: r.inserted,
     updated: r.updated,
     merged: r.merged,
+    "not upcoming": r.outOfWindow,
     "no location": r.noLocation,
     invalid: r.invalid,
     "llm cat.": r.llmCategorized,
