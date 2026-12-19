@@ -1,8 +1,8 @@
 "use client";
 
-import { CATEGORIES } from "@event-discovery/db/categories";
+import { CATEGORIES, categoryName } from "@event-discovery/db/categories";
 import { TIME_OF_DAY, TIME_OF_DAY_IDS, type TimeOfDay } from "@event-discovery/db/types";
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { activeFilterCount, DATE_PRESETS, DEFAULT_FILTERS, RADIUS_OPTIONS_KM, type Filters } from "@/lib/filters";
 
 export type PlaceResult = { label: string } | null;
@@ -28,8 +28,8 @@ export function FiltersPanel({
   const active = activeFilterCount(filters);
 
   return (
-    <div className="space-y-4 p-4 text-sm">
-      <div className="flex items-center justify-between">
+    <div className="text-sm">
+      <div className="flex items-center justify-between px-4 py-3">
         <h2 className="font-semibold">Filters</h2>
         {active > 0 && (
           <button type="button" className="text-xs underline" onClick={() => onChange(DEFAULT_FILTERS)}>
@@ -38,7 +38,7 @@ export function FiltersPanel({
         )}
       </div>
 
-      <Section title="Category">
+      <Section title="Category" summary={categorySummary(filters)} active={filters.categories.length > 0}>
         <div className="flex flex-wrap gap-1.5">
           {CATEGORIES.map((c) => {
             const on = filters.categories.includes(c.id);
@@ -59,7 +59,7 @@ export function FiltersPanel({
         </div>
       </Section>
 
-      <Section title="Date">
+      <Section title="Date" summary={dateSummary(filters)} active={filters.datePreset !== "any"}>
         <div className="flex flex-wrap gap-1.5">
           {DATE_PRESETS.map((p) => (
             <Chip key={p.id} on={filters.datePreset === p.id} onClick={() => set("datePreset", p.id)}>
@@ -93,7 +93,7 @@ export function FiltersPanel({
         )}
       </Section>
 
-      <Section title="Time of day">
+      <Section title="Time of day" summary={timeSummary(filters)} active={filters.times.length > 0}>
         <div className="flex flex-wrap gap-1.5">
           {TIME_OF_DAY_IDS.map((t: TimeOfDay) => (
             <Chip key={t} on={filters.times.includes(t)} onClick={() => set("times", toggle(filters.times, t))}>
@@ -103,7 +103,7 @@ export function FiltersPanel({
         </div>
       </Section>
 
-      <Section title="Distance">
+      <Section title="Distance" summary={distanceSummary(filters, centerLabel)} active={filters.radiusKm !== null}>
         <div className="flex flex-wrap gap-1.5">
           <Chip on={filters.radiusKm === null} onClick={() => set("radiusKm", null)}>
             Anywhere
@@ -156,13 +156,67 @@ function PlaceSearch({ onSearchPlace }: { onSearchPlace: (q: string) => Promise<
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+/** A collapsible filter group. The header always shows what is currently selected. */
+function Section({
+  title,
+  summary,
+  active,
+  children,
+}: {
+  title: string;
+  summary: string;
+  active: boolean;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
   return (
-    <section>
-      <h3 className="mb-1.5 text-xs font-medium uppercase tracking-wide text-neutral-500">{title}</h3>
-      {children}
+    <section className="border-t">
+      <h3>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={id}
+          onClick={() => setOpen((o) => !o)}
+          className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-neutral-50"
+        >
+          <span className="w-20 shrink-0 text-xs font-medium uppercase tracking-wide text-neutral-500">{title}</span>
+          <span className={`min-w-0 flex-1 truncate ${active ? "font-medium text-neutral-900" : "text-neutral-500"}`}>
+            {summary}
+          </span>
+          <span aria-hidden className={`text-xs text-neutral-400 transition-transform ${open ? "rotate-180" : ""}`}>
+            ▼
+          </span>
+        </button>
+      </h3>
+      <div id={id} hidden={!open} className="px-4 pb-3 pt-1">
+        {children}
+      </div>
     </section>
   );
+}
+
+function categorySummary(f: Filters): string {
+  if (f.categories.length === 0) return "All categories";
+  if (f.categories.length <= 2) return f.categories.map(categoryName).join(", ");
+  return `${f.categories.length} categories`;
+}
+
+function dateSummary(f: Filters): string {
+  if (f.datePreset === "custom") {
+    if (!f.customFrom && !f.customTo) return "Pick dates";
+    return `${f.customFrom || "…"} to ${f.customTo || "…"}`;
+  }
+  return DATE_PRESETS.find((p) => p.id === f.datePreset)?.label ?? "Any time";
+}
+
+function timeSummary(f: Filters): string {
+  if (f.times.length === 0) return "Any time of day";
+  return f.times.map((t) => TIME_OF_DAY[t].label).join(", ");
+}
+
+function distanceSummary(f: Filters, centerLabel: string): string {
+  return f.radiusKm === null ? "Anywhere" : `${f.radiusKm} km from ${centerLabel}`;
 }
 
 function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) {
