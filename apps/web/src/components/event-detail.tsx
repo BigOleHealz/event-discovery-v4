@@ -2,9 +2,18 @@ import { categoryName, categoryColor } from "@event-discovery/db/categories";
 import type { MapEvent } from "@event-discovery/db/types";
 import Link from "next/link";
 import { formatPrice, formatWhen } from "./event-format";
+import { RsvpButtons } from "./rsvp-buttons";
 
 /** The full description of one event, shown after clicking a pin or a list row. */
-export function EventDetail({ event, onBack }: { event: MapEvent; onBack: () => void }) {
+export function EventDetail({
+  event,
+  onBack,
+  onRsvpChange,
+}: {
+  event: MapEvent;
+  onBack: () => void;
+  onRsvpChange?: () => void;
+}) {
   const price = formatPrice(event);
   return (
     <article className="space-y-3 p-4 text-sm" aria-label={event.title} data-testid="event-detail">
@@ -37,7 +46,8 @@ export function EventDetail({ event, onBack }: { event: MapEvent; onBack: () => 
           </div>
         )}
       </dl>
-      {event.description && <p className="text-neutral-700 dark:text-neutral-300 dark:text-neutral-300">{event.description}</p>}
+      {event.description && <p className="text-neutral-700 dark:text-neutral-300">{event.description}</p>}
+      <RsvpButtons key={event.id} eventId={event.id} onChange={onRsvpChange} />
       <div className="flex flex-wrap gap-2 pt-1">
         {event.url && (
           <a

@@ -1,7 +1,16 @@
-import { and, asc, eq, inArray, lte, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, lte, notExists, sql } from "drizzle-orm";
+import { isCategoryId } from "./categories";
 import type { Database } from "./client";
-import { events, venues } from "./schema";
-import { DEFAULT_TIME_ZONE, hoursForTimeOfDay, type EventSearch, type MapEvent } from "./types";
+import { categoryAffinity, rankRecommendations, type Candidate, type InterestSignals } from "./recommend";
+import { events, rsvps, userCategoryPrefs, venues } from "./schema";
+import {
+  DEFAULT_TIME_ZONE,
+  hoursForTimeOfDay,
+  type EventSearch,
+  type MapEvent,
+  type RecommendedEvent,
+  type RsvpStatus,
+} from "./types";
 
 /** Events inside the visible map area, soonest first. */
 export async function findEventsInBounds(db: Database, q: EventSearch): Promise<MapEvent[]> {
@@ -36,32 +45,150 @@ export async function findEventsInBounds(db: Database, q: EventSearch): Promise<
   }
 
   const rows = await db
-    .select({
-      id: events.id,
-      title: events.title,
-      description: events.description,
-      categoryId: events.categoryId,
-      startsAt: events.startsAt,
-      endsAt: events.endsAt,
-      lat: sql<number>`ST_Y(${events.location})`,
-      lng: sql<number>`ST_X(${events.location})`,
-      venueName: venues.name,
-      venueAddress: venues.address,
-      url: events.url,
-      imageUrl: events.imageUrl,
-      priceMin: events.priceMin,
-      priceMax: events.priceMax,
-      currency: events.currency,
-    })
+    .select(mapEventColumns)
     .from(events)
     .leftJoin(venues, eq(events.venueId, venues.id))
     .where(and(...filters))
     .orderBy(asc(events.startsAt))
     .limit(Math.min(q.limit ?? 500, 2000));
 
-  return rows.map((r) => ({
-    ...r,
-    startsAt: r.startsAt.toISOString(),
-    endsAt: r.endsAt?.toISOString() ?? null,
-  }));
+  return rows.map(toMapEvent);
+}
+
+const mapEventColumns = {
+  id: events.id,
+  title: events.title,
+  description: events.description,
+  categoryId: events.categoryId,
+  startsAt: events.startsAt,
+  endsAt: events.endsAt,
+  lat: sql<number>`ST_Y(${events.location})`,
+  lng: sql<number>`ST_X(${events.location})`,
+  venueName: venues.name,
+  venueAddress: venues.address,
+  url: events.url,
+  imageUrl: events.imageUrl,
+  priceMin: events.priceMin,
+  priceMax: events.priceMax,
+  currency: events.currency,
+};
+
+function toMapEvent<T extends { startsAt: Date; endsAt: Date | null }>(r: T) {
+  return { ...r, startsAt: r.startsAt.toISOString(), endsAt: r.endsAt?.toISOString() ?? null };
+}
+
+// ---------------------------------------------------------------------------
+// Interests, RSVPs and "For you"
+// ---------------------------------------------------------------------------
+
+/** Categories the user picked plus their RSVP counts per category. */
+export async function getInterestSignals(db: Database, userId: string): Promise<InterestSignals> {
+  const [picked, history] = await Promise.all([
+    db
+      .select({ categoryId: userCategoryPrefs.categoryId })
+      .from(userCategoryPrefs)
+      .where(eq(userCategoryPrefs.userId, userId)),
+    db
+      .select({
+        categoryId: events.categoryId,
+        going: sql<number>`count(*) filter (where ${rsvps.status} = 'going')::int`,
+        interested: sql<number>`count(*) filter (where ${rsvps.status} = 'interested')::int`,
+      })
+      .from(rsvps)
+      .innerJoin(events, eq(events.id, rsvps.eventId))
+      .where(eq(rsvps.userId, userId))
+      .groupBy(events.categoryId),
+  ]);
+  return { picked: picked.map((p) => p.categoryId), rsvps: history };
+}
+
+/** Replaces the user's picked categories. Unknown ids are ignored. */
+export async function setPickedCategories(db: Database, userId: string, categoryIds: readonly string[]) {
+  const ids = [...new Set(categoryIds.filter(isCategoryId))];
+  await db.transaction(async (tx) => {
+    await tx.delete(userCategoryPrefs).where(eq(userCategoryPrefs.userId, userId));
+    if (ids.length) await tx.insert(userCategoryPrefs).values(ids.map((categoryId) => ({ userId, categoryId })));
+  });
+  return ids;
+}
+
+export async function getRsvp(db: Database, userId: string, eventId: string): Promise<RsvpStatus | null> {
+  const [row] = await db
+    .select({ status: rsvps.status })
+    .from(rsvps)
+    .where(and(eq(rsvps.userId, userId), eq(rsvps.eventId, eventId)));
+  return row?.status ?? null;
+}
+
+/**
+ * Sets or clears the user's RSVP. An invite that already brought them stays
+ * attached, so the inviter's "people brought" count survives a status change.
+ */
+export async function setRsvp(db: Database, userId: string, eventId: string, status: RsvpStatus | null) {
+  if (status === null) {
+    await db.delete(rsvps).where(and(eq(rsvps.userId, userId), eq(rsvps.eventId, eventId)));
+    return;
+  }
+  await db
+    .insert(rsvps)
+    .values({ userId, eventId, status })
+    .onConflictDoUpdate({ target: [rsvps.userId, rsvps.eventId], set: { status } });
+}
+
+export type RecommendSearch = {
+  userId: string;
+  near: { lng: number; lat: number; radiusKm: number };
+  /** Defaults to now. */
+  from?: Date;
+  /** Defaults to 30 days after `from`. */
+  to?: Date;
+  limit?: number;
+};
+
+export type Recommendations = {
+  /** False when the user has picked nothing and RSVPed to nothing, so there is nothing to rank on. */
+  hasInterests: boolean;
+  events: RecommendedEvent[];
+};
+
+/**
+ * Upcoming events near a point in categories the user cares about, ranked by
+ * interest, distance and date. Events the user already RSVPed to are left out.
+ */
+export async function recommendEvents(db: Database, q: RecommendSearch): Promise<Recommendations> {
+  const signals = await getInterestSignals(db, q.userId);
+  const categoryIds = [...categoryAffinity(signals).keys()];
+  if (!categoryIds.length) return { hasInterests: false, events: [] };
+
+  const from = q.from ?? new Date();
+  const to = q.to ?? new Date(from.getTime() + 30 * 86_400_000);
+  const here = sql`ST_SetSRID(ST_MakePoint(${q.near.lng}, ${q.near.lat}), 4326)::geography`;
+  const rows = await db
+    .select({ ...mapEventColumns, distanceKm: sql<number>`ST_Distance(${events.location}::geography, ${here}) / 1000` })
+    .from(events)
+    .leftJoin(venues, eq(events.venueId, venues.id))
+    .where(
+      and(
+        eq(events.status, "scheduled"),
+        inArray(events.categoryId, categoryIds),
+        sql`coalesce(${events.endsAt}, ${events.startsAt}) >= ${from.toISOString()}::timestamptz`,
+        lte(events.startsAt, to),
+        sql`ST_DWithin(${events.location}::geography, ${here}, ${q.near.radiusKm * 1000})`,
+        notExists(
+          db
+            .select({ one: sql`1` })
+            .from(rsvps)
+            .where(and(eq(rsvps.eventId, events.id), eq(rsvps.userId, q.userId))),
+        ),
+      ),
+    )
+    .orderBy(asc(events.startsAt))
+    // Enough to rank from without loading a whole month of a dense city.
+    .limit(600);
+
+  const candidates: Candidate[] = rows.map((r) => ({ ...toMapEvent(r), distanceKm: Number(r.distanceKm) }));
+  return {
+    hasInterests: true,
+    events: rankRecommendations(candidates, signals, { now: from, limit: Math.min(q.limit ?? 20, 50) }),
+  };
 }
