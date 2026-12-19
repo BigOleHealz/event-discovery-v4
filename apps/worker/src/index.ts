@@ -1,17 +1,82 @@
 import { createDb, eq, schema } from "@event-discovery/db";
+import { parseArgs } from "node:util";
 import { ADAPTERS } from "./adapters";
+import { createHttpClient } from "./lib/http";
+import { googleGeocoder } from "./pipeline/geocode";
+import { runSource, type SourceReport } from "./pipeline/run";
+import { createVenueResolver } from "./pipeline/store";
 
 /**
  * Ingestion entry point, run on a schedule (Render cron job), never on Vercel.
- * For now it only reports which enabled sources have adapters; the ingestion
- * workstream adds the pipeline (validate, geocode, categorise, dedupe, upsert).
+ *
+ *   pnpm worker                      every enabled source with an adapter
+ *   pnpm worker --source ticketmaster
+ *   pnpm worker --dry-run            fetch and print, write nothing
+ *   pnpm worker --days 30            how far ahead to ingest (default 90)
+ *
+ * Exits non-zero when a source fails or returns nothing, so the cron job's
+ * failure alert doubles as the "source went quiet" health check.
  */
-const db = createDb();
-const enabled = await db.select().from(schema.sources).where(eq(schema.sources.enabled, true));
+const { values: args } = parseArgs({
+  options: {
+    source: { type: "string", multiple: true },
+    "dry-run": { type: "boolean", default: false },
+    days: { type: "string", default: "90" },
+  },
+});
 
-for (const source of enabled) {
-  const adapter = ADAPTERS[source.id];
-  console.log(`${source.id.padEnd(22)} ${adapter ? "ready" : source.kind === "seed" ? "seed data" : "no adapter yet"}`);
+const db = createDb();
+const http = createHttpClient({
+  minIntervalMs: 1000,
+  hostIntervalMs: { "app.ticketmaster.com": 250, "maps.googleapis.com": 50 },
+});
+const now = new Date();
+const until = new Date(now.getTime() + Number(args.days) * 86_400_000);
+const controller = new AbortController();
+process.once("SIGTERM", () => controller.abort(new Error("SIGTERM")));
+process.once("SIGINT", () => controller.abort(new Error("SIGINT")));
+
+const log = (m: string) => console.log(m);
+const geocoder = googleGeocoder(http);
+if (!geocoder) log("GOOGLE_GEOCODING_API_KEY is not set: events at venues without coordinates will be skipped.");
+if (!process.env.ANTHROPIC_API_KEY) log("ANTHROPIC_API_KEY is not set: events the keyword rules can't place go in \"other\".");
+
+const rows = await db.select().from(schema.sources).where(eq(schema.sources.enabled, true));
+const selected = rows.filter((s) => ADAPTERS[s.id] && (!args.source?.length || args.source.includes(s.id)));
+if (args.source?.length && selected.length !== args.source.length) {
+  const missing = args.source.filter((id) => !selected.some((s) => s.id === id));
+  log(`Unknown, disabled or adapter-less source(s): ${missing.join(", ")}`);
 }
 
+const resolveVenue = createVenueResolver(db, geocoder, log);
+const reports: SourceReport[] = [];
+for (const source of selected) {
+  log(`→ ${source.id}`);
+  reports.push(
+    await runSource(ADAPTERS[source.id]!, source, {
+      db,
+      resolveVenue,
+      dryRun: args["dry-run"],
+      ctx: { signal: controller.signal, http, now, until, log },
+    }),
+  );
+}
+
+console.table(
+  reports.map((r) => ({
+    source: r.sourceId,
+    status: r.status,
+    fetched: r.fetched,
+    new: r.inserted,
+    updated: r.updated,
+    merged: r.merged,
+    "no location": r.noLocation,
+    invalid: r.invalid,
+    "llm cat.": r.llmCategorized,
+    seconds: Math.round(r.ms / 100) / 10,
+    note: r.message ?? "",
+  })),
+);
+
 await db.$client.end();
+process.exitCode = reports.some((r) => r.status === "error" || r.status === "empty") ? 1 : 0;
