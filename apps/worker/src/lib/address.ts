@@ -39,3 +39,17 @@ export function parseLocationText(text: string): ParsedLocation | null {
   const address = streetIdx > 0 ? parts.slice(streetIdx).join(", ") : parts.slice(1).join(", ") || undefined;
   return { name, address, city, region, postalCode };
 }
+
+/**
+ * "1201 Frankford Avenue, Philadelphia" and "1201 N Frankford Ave" are the same building: same
+ * house number and street name. Lets a second room at a venue ("Kung Fu Necktie – KFN") or a
+ * spelled-out address stay at one venue.
+ */
+export function sameStreetAddress(a: string, b: string): boolean {
+  const key = (s: string) => {
+    const m = /^\s*(\d+)\s+(?:(?:n|s|e|w|north|south|east|west)\.?\s+)?([a-z0-9]+)/i.exec(s);
+    return m ? `${m[1]} ${m[2]!.toLowerCase()}` : null;
+  };
+  const ka = key(a);
+  return ka !== null && ka === key(b);
+}

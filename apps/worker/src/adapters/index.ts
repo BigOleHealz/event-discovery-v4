@@ -1,8 +1,11 @@
 import { PageRenderer } from "../lib/browser";
 import { createHttpClient, type HttpClient } from "../lib/http";
-import { AXS_VENUES, ENSEMBLE_ARTS, ETIX_VENUES } from "../sources/philly-rendered";
+import { PHILLY_AEG_VENUES } from "../sources/philly-aeg";
+import { ENSEMBLE_ARTS } from "../sources/philly-rendered";
+import { PHILLY_ROCKHOUSE_VENUES } from "../sources/philly-venues";
+import { aegVenuesAdapter } from "./aeg-venues";
 import { freeLibrary } from "./free-library";
-import { jsonldVenues } from "./jsonld-venues";
+import { jsonLdVenuesAdapter, jsonldVenues } from "./jsonld-venues";
 import { philaCalendars } from "./phila-calendars";
 import { renderedVenuesAdapter } from "./rendered-venues";
 import { ticketmaster } from "./ticketmaster";
@@ -30,8 +33,8 @@ export const ADAPTERS: Record<string, SourceAdapter> = Object.fromEntries(
     philaCalendars,
     freeLibrary,
     jsonldVenues,
-    renderedVenuesAdapter("axs-venues", AXS_VENUES, getRenderer),
-    renderedVenuesAdapter("etix-venues", ETIX_VENUES, getRenderer),
+    aegVenuesAdapter("axs-venues", PHILLY_AEG_VENUES),
+    jsonLdVenuesAdapter("etix-venues", PHILLY_ROCKHOUSE_VENUES),
     renderedVenuesAdapter("ensemble-arts", ENSEMBLE_ARTS, getRenderer),
   ].map((a) => [a.sourceId, a]),
 );

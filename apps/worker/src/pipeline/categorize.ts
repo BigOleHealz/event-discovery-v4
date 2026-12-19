@@ -20,6 +20,21 @@ const RULES: [CategoryId, RegExp][] = [
   ["community", /\b(volunteer|clean[- ]?up|community|town hall|meetup|support group|cleanup|farmers'? market|vigil|rally)\b/i],
 ];
 
+/**
+ * Category for an event at a known venue. Band names trip keyword rules ("Cannibal Kids" is not
+ * a family show), so a venue can limit which rule matches may override its default.
+ */
+export function categoryAtVenue(
+  venue: { categoryId?: CategoryId; defaultCategoryId?: CategoryId; ruleCategories?: CategoryId[] },
+  title: string,
+  description?: string,
+): CategoryId | undefined {
+  if (venue.categoryId) return venue.categoryId;
+  const rule = categorizeByRules(title, description);
+  if (rule && (!venue.ruleCategories || venue.ruleCategories.includes(rule))) return rule;
+  return venue.defaultCategoryId;
+}
+
 /** Cheap first pass: keyword rules. Returns undefined when nothing matches. */
 export function categorizeByRules(title: string, description?: string): CategoryId | undefined {
   for (const [id, re] of RULES) if (re.test(title)) return id;
