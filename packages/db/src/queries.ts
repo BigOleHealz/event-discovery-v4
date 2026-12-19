@@ -24,19 +24,8 @@ export async function findEventsInBounds(db: Database, q: EventSearch): Promise<
   ];
   if (q.to) filters.push(lte(events.startsAt, q.to));
   if (q.categoryIds?.length) filters.push(inArray(events.categoryId, q.categoryIds));
-  if (q.timeOfDay?.length) {
-    const hours = hoursForTimeOfDay(q.timeOfDay);
-    // Fewer than 24 hours selected means the filter actually narrows the results.
-    if (hours.length < 24) {
-      const tz = q.timeZone ?? DEFAULT_TIME_ZONE;
-      filters.push(
-        sql`extract(hour from ${events.startsAt} at time zone ${tz}) in (${sql.join(
-          hours.map((h) => sql`${h}`),
-          sql`, `,
-        )})`,
-      );
-    }
-  }
+  const byTime = timeOfDayFilter(q.timeOfDay, q.timeZone);
+  if (byTime) filters.push(byTime);
   if (q.near) {
     // Geography, so the radius is in real metres.
     filters.push(
@@ -53,6 +42,19 @@ export async function findEventsInBounds(db: Database, q: EventSearch): Promise<
     .limit(Math.min(q.limit ?? 500, 2000));
 
   return rows.map(toMapEvent);
+}
+
+/** Start-hour condition for the given windows, or null when they don't narrow anything. */
+function timeOfDayFilter(windows: EventSearch["timeOfDay"], timeZone: string | undefined) {
+  if (!windows?.length) return null;
+  const hours = hoursForTimeOfDay(windows);
+  // Fewer than 24 hours selected means the filter actually narrows the results.
+  if (hours.length === 24) return null;
+  const tz = timeZone ?? DEFAULT_TIME_ZONE;
+  return sql`extract(hour from ${events.startsAt} at time zone ${tz}) in (${sql.join(
+    hours.map((h) => sql`${h}`),
+    sql`, `,
+  )})`;
 }
 
 const mapEventColumns = {
@@ -140,14 +142,23 @@ export type RecommendSearch = {
   near: { lng: number; lat: number; radiusKm: number };
   /** Defaults to now. */
   from?: Date;
-  /** Defaults to 30 days after `from`. */
+  /** Defaults to `RECOMMEND_DEFAULT_DAYS` after `from`. */
   to?: Date;
+  /** Narrows the picks to these categories (still only ones the user has an interest in). */
+  categoryIds?: string[];
+  timeOfDay?: EventSearch["timeOfDay"];
+  timeZone?: string;
   limit?: number;
 };
+
+/** How far ahead "For you" looks when no end date is given. */
+export const RECOMMEND_DEFAULT_DAYS = 30;
 
 export type Recommendations = {
   /** False when the user has picked nothing and RSVPed to nothing, so there is nothing to rank on. */
   hasInterests: boolean;
+  /** False when a category filter is set but none of its categories are among the user's interests. */
+  filterMatchesInterests: boolean;
   events: RecommendedEvent[];
 };
 
@@ -157,11 +168,16 @@ export type Recommendations = {
  */
 export async function recommendEvents(db: Database, q: RecommendSearch): Promise<Recommendations> {
   const signals = await getInterestSignals(db, q.userId);
-  const categoryIds = [...categoryAffinity(signals).keys()];
-  if (!categoryIds.length) return { hasInterests: false, events: [] };
+  let categoryIds = [...categoryAffinity(signals).keys()];
+  if (!categoryIds.length) return { hasInterests: false, filterMatchesInterests: true, events: [] };
+  if (q.categoryIds?.length) {
+    const wanted = new Set(q.categoryIds);
+    categoryIds = categoryIds.filter((c) => wanted.has(c));
+    if (!categoryIds.length) return { hasInterests: true, filterMatchesInterests: false, events: [] };
+  }
 
   const from = q.from ?? new Date();
-  const to = q.to ?? new Date(from.getTime() + 30 * 86_400_000);
+  const to = q.to ?? new Date(from.getTime() + RECOMMEND_DEFAULT_DAYS * 86_400_000);
   const here = sql`ST_SetSRID(ST_MakePoint(${q.near.lng}, ${q.near.lat}), 4326)::geography`;
   const rows = await db
     .select({ ...mapEventColumns, distanceKm: sql<number>`ST_Distance(${events.location}::geography, ${here}) / 1000` })
@@ -173,6 +189,7 @@ export async function recommendEvents(db: Database, q: RecommendSearch): Promise
         inArray(events.categoryId, categoryIds),
         sql`coalesce(${events.endsAt}, ${events.startsAt}) >= ${from.toISOString()}::timestamptz`,
         lte(events.startsAt, to),
+        timeOfDayFilter(q.timeOfDay, q.timeZone) ?? undefined,
         sql`ST_DWithin(${events.location}::geography, ${here}, ${q.near.radiusKm * 1000})`,
         notExists(
           db
@@ -189,6 +206,7 @@ export async function recommendEvents(db: Database, q: RecommendSearch): Promise
   const candidates: Candidate[] = rows.map((r) => ({ ...toMapEvent(r), distanceKm: Number(r.distanceKm) }));
   return {
     hasInterests: true,
+    filterMatchesInterests: true,
     events: rankRecommendations(candidates, signals, { now: from, limit: Math.min(q.limit ?? 20, 50) }),
   };
 }

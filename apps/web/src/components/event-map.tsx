@@ -116,9 +116,11 @@ function Discovery({ mapEnabled, geocode }: { mapEnabled: boolean; geocode?: Geo
   const selectedStillVisible = selected && (tab === "for-you" || events.some((e) => e.id === selected.id));
   const detail = selectedStillVisible ? selected : null;
 
-  const groups = useMemo(() => groupByLocation(events), [events]);
+  /** "For you" picks, reported by the panel so the map can show just them. */
+  const [forYouEvents, setForYouEvents] = useState<MapEvent[]>([]);
+  const mapEvents = tab === "for-you" ? forYouEvents : events;
+  const groups = useMemo(() => groupByLocation(mapEvents), [mapEvents]);
   const venue = venueKey ? (groups.find((g) => g.key === venueKey) ?? null) : null;
-  const listedEvents = venue ? venue.events : events;
 
   const selectEvent = useCallback((e: MapEvent) => setSelected(e), []);
   /** A pin click opens either that single event or the venue's event list. */
@@ -136,24 +138,8 @@ function Discovery({ mapEnabled, geocode }: { mapEnabled: boolean; geocode?: Geo
   return (
     <div className="flex h-full min-h-0 flex-col md:flex-row">
       <aside className="order-2 flex h-[48%] min-h-0 shrink-0 flex-col border-t bg-white dark:bg-neutral-900 md:order-1 md:h-full md:w-96 md:border-r md:border-t-0">
-        <button
-          type="button"
-          className={`${tab === "all" && !detail ? "flex" : "hidden"} items-center justify-between border-b px-4 py-2 text-sm font-medium md:hidden`}
-          aria-expanded={filtersOpen}
-          onClick={() => setFiltersOpen((o) => !o)}
-        >
-          <span>Filters{activeCount ? ` (${activeCount})` : ""}</span>
-          <span aria-hidden>{filtersOpen ? "▲" : "▼"}</span>
-        </button>
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          {detail ? (
-            <EventDetail
-              event={detail}
-              onBack={() => setSelected(null)}
-              onRsvpChange={() => setRsvpVersion((v) => v + 1)}
-            />
-          ) : null}
-          <div hidden={Boolean(detail)}>
+        {!detail && (
+          <>
             <div role="tablist" aria-label="Event views" className="flex border-b text-sm">
               {(
                 [
@@ -176,36 +162,62 @@ function Discovery({ mapEnabled, geocode }: { mapEnabled: boolean; geocode?: Geo
                 </button>
               ))}
             </div>
-            {tab === "for-you" ? (
+            <button
+              type="button"
+              className="flex items-center justify-between border-b px-4 py-2 text-sm font-medium md:hidden"
+              aria-expanded={filtersOpen}
+              onClick={() => setFiltersOpen((o) => !o)}
+            >
+              <span>Filters{activeCount ? ` (${activeCount})` : ""}</span>
+              <span aria-hidden>{filtersOpen ? "▲" : "▼"}</span>
+            </button>
+          </>
+        )}
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          {detail ? (
+            <EventDetail
+              event={detail}
+              onBack={() => setSelected(null)}
+              onRsvpChange={() => setRsvpVersion((v) => v + 1)}
+            />
+          ) : null}
+          {/* Kept mounted behind the detail panel so scroll position and "For you" state survive. */}
+          <div hidden={Boolean(detail)}>
+            <div className={`${filtersOpen ? "block" : "hidden"} border-b md:block`}>
+              <FiltersPanel
+                filters={filters}
+                onChange={setFilters}
+                centerLabel={center.label}
+                onUseMyLocation={locateUser}
+                onSearchPlace={searchPlace}
+              />
+            </div>
+            {venue && (
+              <>
+                <div className="flex items-center justify-between gap-2 border-b bg-neutral-50 px-4 py-2 text-xs dark:bg-neutral-800">
+                  <span className="min-w-0 truncate">
+                    <strong>{venue.venueName ?? "This venue"}</strong>: {venue.events.length} events
+                  </span>
+                  <button type="button" className="shrink-0 underline" onClick={() => setVenueKey(null)}>
+                    Show all
+                  </button>
+                </div>
+                <EventList events={venue.events} loading={false} error={null} selectedId={null} onSelect={selectEvent} />
+              </>
+            )}
+            <div hidden={Boolean(venue) || tab !== "for-you"}>
               <ForYou
+                active={tab === "for-you"}
+                filters={filters}
                 center={center.point}
                 radiusKm={filters.radiusKm ?? FOR_YOU_RADIUS_KM}
                 refreshKey={rsvpVersion}
                 onSelect={selectEvent}
+                onEvents={setForYouEvents}
               />
-            ) : (
-              <>
-                <div className={`${filtersOpen ? "block" : "hidden"} border-b md:block`}>
-                  <FiltersPanel
-                    filters={filters}
-                    onChange={setFilters}
-                    centerLabel={center.label}
-                    onUseMyLocation={locateUser}
-                    onSearchPlace={searchPlace}
-                  />
-                </div>
-                {venue && (
-                  <div className="flex items-center justify-between gap-2 border-b bg-neutral-50 px-4 py-2 text-xs dark:bg-neutral-800">
-                    <span className="min-w-0 truncate">
-                      <strong>{venue.venueName ?? "This venue"}</strong>: {venue.events.length} events
-                    </span>
-                    <button type="button" className="shrink-0 underline" onClick={() => setVenueKey(null)}>
-                      Show all
-                    </button>
-                  </div>
-                )}
-                <EventList events={listedEvents} loading={loading} error={error} selectedId={null} onSelect={selectEvent} />
-              </>
+            </div>
+            {!venue && tab === "all" && (
+              <EventList events={events} loading={loading} error={error} selectedId={null} onSelect={selectEvent} />
             )}
           </div>
         </div>

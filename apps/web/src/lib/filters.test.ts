@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activeFilterCount, bboxAround, buildEventQuery, dateRange, DEFAULT_FILTERS, type Filters } from "./filters";
+import { activeFilterCount, bboxAround, buildEventQuery, buildRecommendationQuery, dateRange, DEFAULT_FILTERS, type Filters } from "./filters";
 
 const f = (over: Partial<Filters>): Filters => ({ ...DEFAULT_FILTERS, ...over });
 // Saturday 19 Dec 2026, 2:30pm local.
@@ -63,6 +63,26 @@ describe("buildEventQuery", () => {
     expect(q.get("tz")).toBe("America/New_York");
     expect(q.get("near")).toBe("-75.16520,39.95260");
     expect(q.get("radiusKm")).toBe("5");
+  });
+});
+
+describe("buildRecommendationQuery", () => {
+  it("sends the centre and radius plus the same filters, but no bbox", () => {
+    const q = new URLSearchParams(
+      buildRecommendationQuery({
+        filters: f({ categories: ["music"], datePreset: "tomorrow", times: ["night"] }),
+        center: { lat: 39.9526, lng: -75.1652 },
+        radiusKm: 25,
+        now: sat,
+        timeZone: "America/New_York",
+      }),
+    );
+    expect(q.get("bbox")).toBeNull();
+    expect(q.get("near")).toBe("-75.16520,39.95260");
+    expect(q.get("radiusKm")).toBe("25");
+    expect(q.get("categories")).toBe("music");
+    expect(q.get("from")).toBe(new Date(2026, 11, 20).toISOString());
+    expect(q.get("timeOfDay")).toBe("night");
   });
 });
 

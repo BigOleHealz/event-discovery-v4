@@ -5,10 +5,25 @@ describe("parseRecommendationQuery", () => {
   const parse = (q: string) => parseRecommendationQuery(new URLSearchParams(q));
 
   it("defaults the radius", () => {
-    expect(parse("near=-75.16,39.95")).toEqual({
+    const r = parse("near=-75.16,39.95");
+    expect(r.ok && r.query.near).toEqual({ lng: -75.16, lat: 39.95, radiusKm: FOR_YOU_RADIUS_KM });
+  });
+
+  it("takes the same filters as the event search", () => {
+    const r = parse(
+      "near=-75.16,39.95&categories=music,comedy&from=2026-12-20T00:00:00Z&to=2026-12-21T00:00:00Z&timeOfDay=evening&tz=America/New_York",
+    );
+    expect(r).toMatchObject({
       ok: true,
-      query: { near: { lng: -75.16, lat: 39.95, radiusKm: FOR_YOU_RADIUS_KM }, limit: undefined },
+      query: {
+        categoryIds: ["music", "comedy"],
+        from: new Date("2026-12-20T00:00:00Z"),
+        to: new Date("2026-12-21T00:00:00Z"),
+        timeOfDay: ["evening"],
+        timeZone: "America/New_York",
+      },
     });
+    expect(parse("near=-75.16,39.95&categories=polka").ok).toBe(false);
   });
 
   it("rejects bad input", () => {

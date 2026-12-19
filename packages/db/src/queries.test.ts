@@ -76,7 +76,7 @@ describe.skipIf(!process.env.DATABASE_URL)("recommendEvents", () => {
 
   it("has nothing to rank on before the user picks or RSVPs", async () => {
     const recs = await recommendEvents(db, { userId, near: cityHall });
-    expect(recs).toEqual({ hasInterests: false, events: [] });
+    expect(recs).toEqual({ hasInterests: false, filterMatchesInterests: true, events: [] });
   });
 
   it("ranks picked and RSVPed categories and hides events already RSVPed", async () => {
@@ -99,6 +99,31 @@ describe.skipIf(!process.env.DATABASE_URL)("recommendEvents", () => {
     expect(recs.events.some((e) => e.id === standup!.id)).toBe(false);
     const scores = recs.events.map((e) => e.score);
     expect([...scores].sort((a, b) => b - a)).toEqual(scores);
+
+    const musicOnly = await recommendEvents(db, { userId, near: cityHall, categoryIds: ["music", "sports"] });
+    expect(musicOnly.events.length).toBeGreaterThan(0);
+    expect(musicOnly.events.every((e) => e.categoryId === "music")).toBe(true);
+
+    const notMine = await recommendEvents(db, { userId, near: cityHall, categoryIds: ["sports"] });
+    expect(notMine).toEqual({ hasInterests: true, filterMatchesInterests: false, events: [] });
+
+    const evenings = await recommendEvents(db, {
+      userId,
+      near: cityHall,
+      from: new Date(Date.now() - 86_400_000),
+      timeOfDay: ["morning"],
+      timeZone: "America/New_York",
+    });
+    // Seeded music events all start in the evening.
+    expect(evenings.events.filter((e) => e.categoryId === "music")).toEqual([]);
+
+    const tomorrowOnly = await recommendEvents(db, {
+      userId,
+      near: cityHall,
+      from: new Date(),
+      to: new Date(Date.now() + 36 * 3600_000),
+    });
+    expect(tomorrowOnly.events.length).toBeLessThan(recs.events.length);
 
     await setRsvp(db, userId, standup!.id, null);
     expect(await getRsvp(db, userId, standup!.id)).toBeNull();
