@@ -3,6 +3,7 @@
 import { AdvancedMarker, Pin, useMap } from "@vis.gl/react-google-maps";
 import { categoryColor } from "@event-discovery/db/categories";
 import type { MapEvent } from "@event-discovery/db/types";
+import { sharedCategory, type VenueGroup } from "@/lib/venue-groups";
 import { MarkerClusterer, type Renderer } from "@googlemaps/markerclusterer";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -34,19 +35,29 @@ const clusterRenderer: Renderer = {
   },
 };
 
+const NEUTRAL_PIN = "#1f2937";
+
+/** Pins sit below cluster bubbles (zIndex 1000+), so a bubble's count is never covered by a pin. */
+const ACTIVE_Z = 500;
+
 /**
- * Category-coloured pins that merge into count bubbles when zoomed out. Clicking a bubble zooms in.
- * The selected event is drawn outside the clusterer so it never disappears into a bubble. Pins stay
- * individual above zoom 16 (the clusterer's default), so events at one venue are not merged forever.
+ * One pin per venue: category-coloured, merging into count bubbles when zoomed out (click a bubble to
+ * zoom in). A venue with several events gets a numbered pin that opens its list of events.
+ * The pin for the selected event or venue is drawn outside the clusterer, under any bubble, so
+ * selecting never hides a bubble's count and the pin never vanishes into one.
  */
 export function ClusteredEventMarkers({
-  events,
+  groups,
   selectedId,
-  onSelect,
+  selectedVenueKey,
+  onSelectEvent,
+  onSelectVenue,
 }: {
-  events: MapEvent[];
+  groups: VenueGroup[];
   selectedId: string | null;
-  onSelect: (e: MapEvent) => void;
+  selectedVenueKey: string | null;
+  onSelectEvent: (e: MapEvent) => void;
+  onSelectVenue: (g: VenueGroup) => void;
 }) {
   const map = useMap();
   const clusterer = useRef<MarkerClusterer | null>(null);
@@ -71,64 +82,88 @@ export function ClusteredEventMarkers({
   }, [markers, map]);
 
   // Marker refs arrive as the pins mount and unmount; keep the map of live markers in step.
-  const setMarkerRef = useCallback((marker: google.maps.marker.AdvancedMarkerElement | null, id: string) => {
+  const setMarkerRef = useCallback((marker: google.maps.marker.AdvancedMarkerElement | null, key: string) => {
     setMarkers((prev) => {
-      if (marker && prev[id] === marker) return prev;
-      if (!marker && !(id in prev)) return prev;
-      if (marker) return { ...prev, [id]: marker };
+      if (marker && prev[key] === marker) return prev;
+      if (!marker && !(key in prev)) return prev;
+      if (marker) return { ...prev, [key]: marker };
       const next = { ...prev };
-      delete next[id];
+      delete next[key];
       return next;
     });
   }, []);
 
-  const selected = selectedId ? events.find((e) => e.id === selectedId) : undefined;
+  const isActive = (g: VenueGroup) =>
+    g.key === selectedVenueKey || (selectedId !== null && g.events.some((e) => e.id === selectedId));
+  const open = (g: VenueGroup) => (g.events.length > 1 ? onSelectVenue(g) : onSelectEvent(g.events[0]!));
 
   return (
     <>
-      {events
-        .filter((e) => e.id !== selectedId)
-        .map((e) => (
-          <ClusterablePin key={e.id} event={e} onSelect={onSelect} setMarkerRef={setMarkerRef} />
+      {groups
+        .filter((g) => !isActive(g))
+        .map((g) => (
+          <ClusterablePin key={g.key} group={g} onOpen={open} setMarkerRef={setMarkerRef} />
         ))}
-      {selected && (
-        // Separate element with its own key, so it mounts straight onto the map rather than through the clusterer.
-        <AdvancedMarker
-          key={`selected-${selected.id}`}
-          position={{ lat: selected.lat, lng: selected.lng }}
-          title={selected.title}
-          zIndex={2000}
-          onClick={() => onSelect(selected)}
-        >
-          <Pin background={categoryColor(selected.categoryId)} borderColor="#111827" glyphColor="#ffffff" scale={1.4} />
-        </AdvancedMarker>
-      )}
+      {groups.filter(isActive).map((g) => (
+        // Own key and no ref: mounts straight onto the map rather than through the clusterer.
+        <VenuePin key={`active-${g.key}`} group={g} active zIndex={ACTIVE_Z} onOpen={open} />
+      ))}
     </>
   );
 }
 
-type MarkerRefSetter = (marker: google.maps.marker.AdvancedMarkerElement | null, id: string) => void;
+type MarkerRefSetter = (marker: google.maps.marker.AdvancedMarkerElement | null, key: string) => void;
 
 function ClusterablePin({
-  event,
-  onSelect,
+  group,
+  onOpen,
   setMarkerRef,
 }: {
-  event: MapEvent;
-  onSelect: (e: MapEvent) => void;
+  group: VenueGroup;
+  onOpen: (g: VenueGroup) => void;
   setMarkerRef: MarkerRefSetter;
 }) {
   // A stable ref callback: an inline one would detach and reattach on every render.
-  const ref = useCallback((m: google.maps.marker.AdvancedMarkerElement | null) => setMarkerRef(m, event.id), [setMarkerRef, event.id]);
+  const ref = useCallback(
+    (m: google.maps.marker.AdvancedMarkerElement | null) => setMarkerRef(m, group.key),
+    [setMarkerRef, group.key],
+  );
+  return <VenuePin group={group} markerRef={ref} zIndex={10} onOpen={onOpen} />;
+}
+
+function VenuePin({
+  group,
+  active = false,
+  zIndex,
+  markerRef,
+  onOpen,
+}: {
+  group: VenueGroup;
+  active?: boolean;
+  zIndex: number;
+  markerRef?: (m: google.maps.marker.AdvancedMarkerElement | null) => void;
+  onOpen: (g: VenueGroup) => void;
+}) {
+  const many = group.events.length > 1;
+  const category = sharedCategory(group);
+  const title = many
+    ? `${group.venueName ?? "Venue"}: ${group.events.length} events`
+    : group.events[0]!.title;
   return (
     <AdvancedMarker
-      ref={ref}
-      position={{ lat: event.lat, lng: event.lng }}
-      title={event.title}
-      zIndex={10}
-      onClick={() => onSelect(event)}
+      ref={markerRef}
+      position={{ lat: group.lat, lng: group.lng }}
+      title={title}
+      zIndex={zIndex}
+      onClick={() => onOpen(group)}
     >
-      <Pin background={categoryColor(event.categoryId)} borderColor="#ffffff" glyphColor="#ffffff" />
+      <Pin
+        background={category ? categoryColor(category) : NEUTRAL_PIN}
+        borderColor={active ? "#111827" : "#ffffff"}
+        glyphColor="#ffffff"
+        glyph={many ? String(group.events.length) : undefined}
+        scale={active ? 1.4 : 1}
+      />
     </AdvancedMarker>
   );
 }

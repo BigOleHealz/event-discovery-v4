@@ -12,6 +12,7 @@ import { CATEGORIES } from "@event-discovery/db/categories";
 import type { BBox, MapEvent } from "@event-discovery/db/types";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { bboxAround, buildEventQuery, DEFAULT_FILTERS, activeFilterCount, type Filters, type Point } from "@/lib/filters";
+import { groupByLocation, type VenueGroup } from "@/lib/venue-groups";
 import { ClusteredEventMarkers } from "./clustered-markers";
 import { EventDetail } from "./event-detail";
 import { EventList } from "./event-list";
@@ -64,6 +65,8 @@ function Discovery({ mapEnabled, geocode }: { mapEnabled: boolean; geocode?: Geo
   const [center, setCenter] = useState<Center>({ point: DEFAULT_CENTER, label: "Philadelphia (default)", moveId: 0 });
   const [bounds, setBounds] = useState<BBox | null>(null);
   const [selected, setSelected] = useState<MapEvent | null>(null);
+  /** Set when a multi-event venue pin is clicked: the list then shows only that venue's events. */
+  const [venueKey, setVenueKey] = useState<string | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
 
   const locateUser = useCallback(() => {
@@ -107,6 +110,21 @@ function Discovery({ mapEnabled, geocode }: { mapEnabled: boolean; geocode?: Geo
   const selectedStillVisible = selected && events.some((e) => e.id === selected.id);
   const detail = selectedStillVisible ? selected : null;
 
+  const groups = useMemo(() => groupByLocation(events), [events]);
+  const venue = venueKey ? (groups.find((g) => g.key === venueKey) ?? null) : null;
+  const listedEvents = venue ? venue.events : events;
+
+  const selectEvent = useCallback((e: MapEvent) => setSelected(e), []);
+  /** A pin click opens either that single event or the venue's event list. */
+  const selectEventFromPin = useCallback((e: MapEvent) => {
+    setVenueKey(null);
+    setSelected(e);
+  }, []);
+  const selectVenue = useCallback((g: VenueGroup) => {
+    setSelected(null);
+    setVenueKey(g.key);
+  }, []);
+
   const activeCount = activeFilterCount(filters);
 
   return (
@@ -135,7 +153,17 @@ function Discovery({ mapEnabled, geocode }: { mapEnabled: boolean; geocode?: Geo
                   onSearchPlace={searchPlace}
                 />
               </div>
-              <EventList events={events} loading={loading} error={error} selectedId={null} onSelect={setSelected} />
+              {venue && (
+                <div className="flex items-center justify-between gap-2 border-b bg-neutral-50 px-4 py-2 text-xs dark:bg-neutral-800">
+                  <span className="min-w-0 truncate">
+                    <strong>{venue.venueName ?? "This venue"}</strong>: {venue.events.length} events
+                  </span>
+                  <button type="button" className="shrink-0 underline" onClick={() => setVenueKey(null)}>
+                    Show all
+                  </button>
+                </div>
+              )}
+              <EventList events={listedEvents} loading={loading} error={error} selectedId={null} onSelect={selectEvent} />
             </>
           )}
         </div>
@@ -144,9 +172,11 @@ function Discovery({ mapEnabled, geocode }: { mapEnabled: boolean; geocode?: Geo
       <div className="relative order-1 min-h-0 flex-1 md:order-2">
         {mapEnabled ? (
           <MapView
-            events={events}
+            groups={groups}
             selectedId={detail?.id ?? null}
-            onSelect={setSelected}
+            selectedVenueKey={venue?.key ?? null}
+            onSelectEvent={selectEventFromPin}
+            onSelectVenue={selectVenue}
             center={center}
             radiusKm={filters.radiusKm}
             onBounds={setBounds}
@@ -200,16 +230,20 @@ function useEvents(bounds: BBox | null, filters: Filters, center: Point) {
 }
 
 function MapView({
-  events,
+  groups,
   selectedId,
-  onSelect,
+  selectedVenueKey,
+  onSelectEvent,
+  onSelectVenue,
   center,
   radiusKm,
   onBounds,
 }: {
-  events: MapEvent[];
+  groups: VenueGroup[];
   selectedId: string | null;
-  onSelect: (e: MapEvent) => void;
+  selectedVenueKey: string | null;
+  onSelectEvent: (e: MapEvent) => void;
+  onSelectVenue: (g: VenueGroup) => void;
   center: Center;
   radiusKm: number | null;
   onBounds: (b: BBox) => void;
@@ -225,6 +259,11 @@ function MapView({
     [onBounds],
   );
 
+  // Pan to whichever pin is active: the selected event's spot, else the chosen venue's.
+  const active =
+    groups.find((g) => selectedId !== null && g.events.some((e) => e.id === selectedId)) ??
+    groups.find((g) => g.key === selectedVenueKey);
+
   return (
     <>
       <Map
@@ -235,11 +274,17 @@ function MapView({
         onIdle={onIdle}
         className="h-full w-full"
       >
-        <MapController center={center} radiusKm={radiusKm} events={events} selectedId={selectedId} />
+        <MapController center={center} radiusKm={radiusKm} focusLat={active?.lat ?? null} focusLng={active?.lng ?? null} />
         <AdvancedMarker position={center.point} title="Search centre" zIndex={1}>
           <span className="block h-4 w-4 rounded-full border-2 border-white bg-blue-600 shadow" />
         </AdvancedMarker>
-        <ClusteredEventMarkers events={events} selectedId={selectedId} onSelect={onSelect} />
+        <ClusteredEventMarkers
+          groups={groups}
+          selectedId={selectedId}
+          selectedVenueKey={selectedVenueKey}
+          onSelectEvent={onSelectEvent}
+          onSelectVenue={onSelectVenue}
+        />
       </Map>
       <Legend />
     </>
@@ -250,13 +295,14 @@ function MapView({
 function MapController({
   center,
   radiusKm,
-  events,
-  selectedId,
+  focusLat,
+  focusLng,
 }: {
   center: Center;
   radiusKm: number | null;
-  events: MapEvent[];
-  selectedId: string | null;
+  /** When set, the map pans here (the active event or venue). */
+  focusLat: number | null;
+  focusLng: number | null;
 }) {
   const map = useMap();
   const circleRef = useRef<google.maps.Circle | null>(null);
@@ -294,10 +340,9 @@ function MapController({
     };
   }, [map, radiusKm, center]);
 
-  const selected = selectedId ? events.find((e) => e.id === selectedId) : undefined;
   useEffect(() => {
-    if (map && selected) map.panTo({ lat: selected.lat, lng: selected.lng });
-  }, [map, selected]);
+    if (map && focusLat !== null && focusLng !== null) map.panTo({ lat: focusLat, lng: focusLng });
+  }, [map, focusLat, focusLng]);
 
   return null;
 }
