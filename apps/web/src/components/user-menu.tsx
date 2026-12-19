@@ -5,7 +5,7 @@ import { authClient } from "@/lib/auth-client";
 export function SignInButton({ enabled }: { enabled: boolean }) {
   if (!enabled) {
     return (
-      <span className="text-xs text-neutral-500" title="Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env">
+      <span className="text-xs text-neutral-500 dark:text-neutral-400" title="Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env">
         Google sign-in not configured
       </span>
     );
@@ -27,7 +27,7 @@ export function SignOutButton({ name }: { name: string }) {
       <span>{name}</span>
       <button
         type="button"
-        className="rounded border px-3 py-1.5 hover:bg-neutral-100"
+        className="rounded border px-3 py-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-800 dark:hover:bg-neutral-800"
         onClick={() => authClient.signOut().then(() => window.location.reload())}
       >
         Sign out

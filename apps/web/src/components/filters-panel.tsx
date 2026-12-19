@@ -48,7 +48,7 @@ export function FiltersPanel({
                 type="button"
                 aria-pressed={on}
                 onClick={() => set("categories", toggle(filters.categories, c.id))}
-                className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs ${on ? "border-transparent text-white" : "bg-white text-neutral-800 hover:bg-neutral-50"}`}
+                className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs ${on ? "border-transparent text-white" : "bg-white text-neutral-800 hover:bg-neutral-50 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:bg-neutral-800"}`}
                 style={on ? { background: c.color } : undefined}
               >
                 {!on && <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: c.color }} />}
@@ -114,7 +114,7 @@ export function FiltersPanel({
             </Chip>
           ))}
         </div>
-        <p className="mt-2 text-xs text-neutral-600">
+        <p className="mt-2 text-xs text-neutral-600 dark:text-neutral-400">
           From: <span data-testid="center-label">{centerLabel}</span>{" "}
           <button type="button" className="underline" onClick={onUseMyLocation}>
             Use my location
@@ -148,10 +148,10 @@ function PlaceSearch({ onSearchPlace }: { onSearchPlace: (q: string) => Promise<
         aria-label="Search a city or address"
         className="min-w-0 flex-1 rounded border px-2 py-1"
       />
-      <button type="submit" className="rounded border px-2.5 py-1 hover:bg-neutral-100" disabled={status === "searching"}>
+      <button type="submit" className="rounded border px-2.5 py-1 hover:bg-neutral-100 dark:hover:bg-neutral-800 dark:hover:bg-neutral-800" disabled={status === "searching"}>
         Go
       </button>
-      {status === "notfound" && <span className="self-center text-xs text-red-600">Not found</span>}
+      {status === "notfound" && <span className="self-center text-xs text-red-600 dark:text-red-400">Not found</span>}
     </form>
   );
 }
@@ -178,10 +178,10 @@ function Section({
           aria-expanded={open}
           aria-controls={id}
           onClick={() => setOpen((o) => !o)}
-          className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-neutral-50"
+          className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-neutral-50 dark:hover:bg-neutral-800"
         >
-          <span className="w-20 shrink-0 text-xs font-medium uppercase tracking-wide text-neutral-500">{title}</span>
-          <span className={`min-w-0 flex-1 truncate ${active ? "font-medium text-neutral-900" : "text-neutral-500"}`}>
+          <span className="w-20 shrink-0 text-xs font-medium uppercase tracking-wide text-neutral-500 dark:text-neutral-400">{title}</span>
+          <span className={`min-w-0 flex-1 truncate ${active ? "font-medium text-neutral-900 dark:text-neutral-100" : "text-neutral-500 dark:text-neutral-400"}`}>
             {summary}
           </span>
           <span aria-hidden className={`text-xs text-neutral-400 transition-transform ${open ? "rotate-180" : ""}`}>
@@ -225,7 +225,7 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
       type="button"
       aria-pressed={on}
       onClick={onClick}
-      className={`rounded-full border px-2.5 py-1 text-xs ${on ? "border-neutral-900 bg-neutral-900 text-white" : "bg-white text-neutral-800 hover:bg-neutral-50"}`}
+      className={`rounded-full border px-2.5 py-1 text-xs ${on ? "border-neutral-900 bg-neutral-900 text-white dark:border-neutral-100 dark:bg-neutral-100 dark:text-neutral-900 dark:text-neutral-100" : "bg-white text-neutral-800 hover:bg-neutral-50 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:bg-neutral-800"}`}
     >
       {children}
     </button>

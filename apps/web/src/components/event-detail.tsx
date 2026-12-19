@@ -8,10 +8,10 @@ export function EventDetail({ event, onBack }: { event: MapEvent; onBack: () => 
   const price = formatPrice(event);
   return (
     <article className="space-y-3 p-4 text-sm" aria-label={event.title} data-testid="event-detail">
-      <button type="button" onClick={onBack} className="text-xs text-neutral-600 underline">
+      <button type="button" onClick={onBack} className="text-xs text-neutral-600 dark:text-neutral-400 underline">
         ← Back to results
       </button>
-      <p className="flex items-center gap-2 text-xs text-neutral-600">
+      <p className="flex items-center gap-2 text-xs text-neutral-600 dark:text-neutral-400">
         <span className="inline-block h-3 w-3 rounded-full" style={{ background: categoryColor(event.categoryId) }} />
         {categoryName(event.categoryId)}
       </p>
@@ -37,21 +37,21 @@ export function EventDetail({ event, onBack }: { event: MapEvent; onBack: () => 
           </div>
         )}
       </dl>
-      {event.description && <p className="text-neutral-700">{event.description}</p>}
+      {event.description && <p className="text-neutral-700 dark:text-neutral-300 dark:text-neutral-300">{event.description}</p>}
       <div className="flex flex-wrap gap-2 pt-1">
         {event.url && (
           <a
             href={event.url}
             target="_blank"
             rel="noopener noreferrer"
-            className="rounded border px-3 py-1.5 hover:bg-neutral-100"
+            className="rounded border px-3 py-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-800 dark:hover:bg-neutral-800"
           >
             Event page
           </a>
         )}
         <Link
           href={`/invite?eventId=${encodeURIComponent(event.id)}`}
-          className="rounded bg-neutral-900 px-3 py-1.5 text-white hover:bg-neutral-700"
+          className="rounded bg-neutral-900 px-3 py-1.5 text-white hover:bg-neutral-700 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-neutral-300"
         >
           Invite friends
         </Link>
