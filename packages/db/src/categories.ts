@@ -32,6 +32,10 @@ export function categoryColor(id: string): string {
   return byId.get(id)?.color ?? "#6b7280";
 }
 
+export function categoryName(id: string): string {
+  return byId.get(id)?.name ?? "Other";
+}
+
 export function isCategoryId(id: string): id is CategoryId {
   return byId.has(id);
 }

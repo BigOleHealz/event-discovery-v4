@@ -20,4 +20,20 @@ describe("parseEventSearch", () => {
     expect(p("bbox=-75.3,39.85,-75,40.05&categories=music,raves").ok).toBe(false);
     expect(p("bbox=-75.3,39.85,-75,40.05&to=tomorrow").ok).toBe(false);
   });
+  it("parses time of day, time zone and a radius around a point", () => {
+    const r = p("bbox=-75.3,39.85,-75,40.05&timeOfDay=evening,night&tz=America/New_York&near=-75.16,39.95&radiusKm=5");
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.search.timeOfDay).toEqual(["evening", "night"]);
+    expect(r.search.timeZone).toBe("America/New_York");
+    expect(r.search.near).toEqual({ lng: -75.16, lat: 39.95, radiusKm: 5 });
+  });
+  it("rejects bad time of day, time zone, point or radius", () => {
+    const base = "bbox=-75.3,39.85,-75,40.05";
+    expect(p(`${base}&timeOfDay=dawn`).ok).toBe(false);
+    expect(p(`${base}&tz=Mars/Base`).ok).toBe(false);
+    expect(p(`${base}&near=-75.16&radiusKm=5`).ok).toBe(false);
+    expect(p(`${base}&near=-75.16,39.95`).ok).toBe(false);
+    expect(p(`${base}&near=-75.16,39.95&radiusKm=0`).ok).toBe(false);
+  });
 });

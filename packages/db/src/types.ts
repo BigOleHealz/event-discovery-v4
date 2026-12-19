@@ -47,13 +47,49 @@ export const bboxSchema = z
 
 export type BBox = z.infer<typeof bboxSchema>;
 
+/** Time-of-day filter windows. Hours are local (0-23) in the search's time zone; `end` is exclusive and may wrap past midnight. */
+export const TIME_OF_DAY = {
+  morning: { label: "Morning", start: 5, end: 12 },
+  afternoon: { label: "Afternoon", start: 12, end: 17 },
+  evening: { label: "Evening", start: 17, end: 21 },
+  night: { label: "Night", start: 21, end: 5 },
+} as const;
+
+export type TimeOfDay = keyof typeof TIME_OF_DAY;
+
+export const TIME_OF_DAY_IDS = Object.keys(TIME_OF_DAY) as TimeOfDay[];
+
+export function isTimeOfDay(v: string): v is TimeOfDay {
+  return Object.hasOwn(TIME_OF_DAY, v);
+}
+
+/** The local start hours (0-23) covered by the given windows, ascending and de-duplicated. */
+export function hoursForTimeOfDay(windows: readonly TimeOfDay[]): number[] {
+  const hours = new Set<number>();
+  for (const w of windows) {
+    const { start, end } = TIME_OF_DAY[w];
+    for (let h = start; h !== end; h = (h + 1) % 24) hours.add(h);
+  }
+  return [...hours].sort((a, b) => a - b);
+}
+
 export type EventSearch = {
   bbox: BBox;
   categoryIds?: string[];
+  /** Matches events still running at this time. Defaults to now. */
   from?: Date;
+  /** Matches events that start at or before this time. */
   to?: Date;
+  /** Only events starting within these windows of the day, in `timeZone`. */
+  timeOfDay?: TimeOfDay[];
+  /** IANA zone used for `timeOfDay`. Defaults to America/New_York. */
+  timeZone?: string;
+  /** Only events within `radiusKm` of this point. */
+  near?: { lng: number; lat: number; radiusKm: number };
   limit?: number;
 };
+
+export const DEFAULT_TIME_ZONE = "America/New_York";
 
 /** What the map API returns for each pin. */
 export type MapEvent = {
