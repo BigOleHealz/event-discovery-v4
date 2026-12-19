@@ -8,10 +8,10 @@ type Props = { token: string; signedIn: boolean; signInEnabled: boolean; hasEven
 
 export function AcceptPanel({ token, signedIn, signInEnabled, hasEvent }: Props) {
   const [state, setState] = useState<"idle" | "busy" | "done" | "error">("idle");
-  const button = "rounded bg-neutral-900 px-4 py-2 text-sm text-white hover:bg-neutral-700 disabled:opacity-50";
+  const button = "rounded bg-neutral-900 px-4 py-2 text-sm text-white hover:bg-neutral-700 disabled:opacity-50 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-neutral-300";
 
   if (!signedIn) {
-    if (!signInEnabled) return <p className="text-sm text-neutral-500">Google sign-in is not configured.</p>;
+    if (!signInEnabled) return <p className="text-sm text-neutral-500 dark:text-neutral-400">Google sign-in is not configured.</p>;
     return (
       <button
         type="button"
@@ -58,7 +58,7 @@ export function AcceptPanel({ token, signedIn, signInEnabled, hasEvent }: Props)
       >
         {hasEvent ? "Just accept the invite" : "Accept invite"}
       </button>
-      {state === "error" ? <p className="text-sm text-red-600">Something went wrong. Try again.</p> : null}
+      {state === "error" ? <p className="text-sm text-red-600 dark:text-red-400">Something went wrong. Try again.</p> : null}
     </div>
   );
 }

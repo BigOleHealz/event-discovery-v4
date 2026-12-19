@@ -12,7 +12,7 @@ export default function InviteHome({ searchParams }: PageProps<"/invite">) {
         ← Back to the map
       </Link>
       <h1 className="mt-4 text-xl font-semibold">Invite friends</h1>
-      <Suspense fallback={<p className="mt-4 text-sm text-neutral-500">Loading…</p>}>
+      <Suspense fallback={<p className="mt-4 text-sm text-neutral-500 dark:text-neutral-400">Loading…</p>}>
         <Content searchParams={searchParams} />
       </Suspense>
     </main>
@@ -21,7 +21,7 @@ export default function InviteHome({ searchParams }: PageProps<"/invite">) {
 
 async function Content({ searchParams }: { searchParams: Promise<{ eventId?: string | string[] }> }) {
   const user = await getSessionUser();
-  if (!user) return <p className="mt-4 text-sm text-neutral-600">Sign in on the map page to invite friends.</p>;
+  if (!user) return <p className="mt-4 text-sm text-neutral-600 dark:text-neutral-400">Sign in on the map page to invite friends.</p>;
   const { eventId: rawEventId } = await searchParams;
   const parsedId = z.uuid().safeParse(rawEventId);
   const title = parsedId.success ? await eventTitle(parsedId.data) : null;
@@ -40,7 +40,7 @@ async function Content({ searchParams }: { searchParams: Promise<{ eventId?: str
         ].map(([label, n]) => (
           <div key={label} className="rounded border p-3">
             <dd className="text-2xl font-semibold">{n}</dd>
-            <dt className="text-xs text-neutral-500">{label}</dt>
+            <dt className="text-xs text-neutral-500 dark:text-neutral-400">{label}</dt>
           </div>
         ))}
       </dl>
@@ -49,14 +49,14 @@ async function Content({ searchParams }: { searchParams: Promise<{ eventId?: str
           {stats.brought.map((b) => (
             <li key={b.eventId} className="flex justify-between p-3">
               <span>{b.title}</span>
-              <span className="text-neutral-600">
+              <span className="text-neutral-600 dark:text-neutral-400">
                 {b.people} {b.people === 1 ? "person" : "people"}
               </span>
             </li>
           ))}
         </ul>
       ) : (
-        <p className="mt-4 text-sm text-neutral-500">
+        <p className="mt-4 text-sm text-neutral-500 dark:text-neutral-400">
           Counts here are friends who tapped &ldquo;going&rdquo; through your link. We can&apos;t tell who actually
           showed up.
         </p>

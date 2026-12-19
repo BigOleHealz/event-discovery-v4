@@ -4,15 +4,15 @@ import {
   AdvancedMarker,
   APIProvider,
   Map,
-  Pin,
   useMap,
   useMapsLibrary,
   type MapEvent as GoogleMapEvent,
 } from "@vis.gl/react-google-maps";
-import { CATEGORIES, categoryColor } from "@event-discovery/db/categories";
+import { CATEGORIES } from "@event-discovery/db/categories";
 import type { BBox, MapEvent } from "@event-discovery/db/types";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { bboxAround, buildEventQuery, DEFAULT_FILTERS, activeFilterCount, type Filters, type Point } from "@/lib/filters";
+import { ClusteredEventMarkers } from "./clustered-markers";
 import { EventDetail } from "./event-detail";
 import { EventList } from "./event-list";
 import { FiltersPanel, type PlaceResult } from "./filters-panel";
@@ -239,25 +239,7 @@ function MapView({
         <AdvancedMarker position={center.point} title="Search centre" zIndex={1}>
           <span className="block h-4 w-4 rounded-full border-2 border-white bg-blue-600 shadow" />
         </AdvancedMarker>
-        {events.map((e) => {
-          const selected = e.id === selectedId;
-          return (
-            <AdvancedMarker
-              key={e.id}
-              position={{ lat: e.lat, lng: e.lng }}
-              title={e.title}
-              zIndex={selected ? 100 : 10}
-              onClick={() => onSelect(e)}
-            >
-              <Pin
-                background={categoryColor(e.categoryId)}
-                borderColor={selected ? "#111827" : "#ffffff"}
-                glyphColor="#ffffff"
-                scale={selected ? 1.4 : 1}
-              />
-            </AdvancedMarker>
-          );
-        })}
+        <ClusteredEventMarkers events={events} selectedId={selectedId} onSelect={onSelect} />
       </Map>
       <Legend />
     </>
