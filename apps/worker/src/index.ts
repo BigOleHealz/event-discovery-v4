@@ -1,10 +1,10 @@
 import { createDb, eq, schema } from "@event-discovery/db";
 import { parseArgs } from "node:util";
-import { ADAPTERS } from "./adapters";
+import { ADAPTERS, closeAdapters, useHttpForRenderer } from "./adapters";
 import { createHttpClient } from "./lib/http";
 import { googleGeocoder } from "./pipeline/geocode";
 import { runSource, type SourceReport } from "./pipeline/run";
-import { createVenueResolver } from "./pipeline/store";
+import { createVenueResolver, regeocodeVenues } from "./pipeline/store";
 
 /**
  * Ingestion entry point, run on a schedule (Render cron job), never on Vercel.
@@ -13,6 +13,7 @@ import { createVenueResolver } from "./pipeline/store";
  *   pnpm worker --source ticketmaster
  *   pnpm worker --dry-run            fetch and print, write nothing
  *   pnpm worker --days 30            how far ahead to ingest (default 90)
+ *   pnpm worker --regeocode-venues   re-geocode every venue with an address and move those that are off
  *
  * Exits non-zero when a source fails or returns nothing, so the cron job's
  * failure alert doubles as the "source went quiet" health check.
@@ -22,6 +23,7 @@ const { values: args } = parseArgs({
     source: { type: "string", multiple: true },
     "dry-run": { type: "boolean", default: false },
     days: { type: "string", default: "90" },
+    "regeocode-venues": { type: "boolean", default: false },
   },
 });
 
@@ -30,6 +32,7 @@ const http = createHttpClient({
   minIntervalMs: 1000,
   hostIntervalMs: { "app.ticketmaster.com": 250, "maps.googleapis.com": 50 },
 });
+useHttpForRenderer(http);
 const now = new Date();
 const until = new Date(now.getTime() + Number(args.days) * 86_400_000);
 const controller = new AbortController();
@@ -40,6 +43,13 @@ const log = (m: string) => console.log(m);
 const geocoder = googleGeocoder(http);
 if (!geocoder) log("GOOGLE_GEOCODING_API_KEY is not set: events at venues without coordinates will be skipped.");
 if (!process.env.ANTHROPIC_API_KEY) log("ANTHROPIC_API_KEY is not set: events the keyword rules can't place go in \"other\".");
+
+if (args["regeocode-venues"]) {
+  if (!geocoder) throw new Error("--regeocode-venues needs GOOGLE_GEOCODING_API_KEY");
+  log(`Moved ${await regeocodeVenues(db, geocoder, log)} venues.`);
+  await db.$client.end();
+  process.exit(0);
+}
 
 const rows = await db.select().from(schema.sources).where(eq(schema.sources.enabled, true));
 const selected = rows.filter((s) => ADAPTERS[s.id] && (!args.source?.length || args.source.includes(s.id)));
@@ -79,5 +89,6 @@ console.table(
   })),
 );
 
+await closeAdapters();
 await db.$client.end();
 process.exitCode = reports.some((r) => r.status === "error" || r.status === "empty") ? 1 : 0;

@@ -28,8 +28,9 @@ export const PHILLY_JSONLD_VENUES: VenuePage[] = [
     name: "Underground Arts",
     url: "https://undergroundarts.org/",
     address: "1200 Callowhill St",
-    lat: 39.9603,
-    lng: -75.158,
+    // Corner of 12th and Callowhill, estimated by hand; `pnpm worker --regeocode-venues` corrects it.
+    lat: 39.9591,
+    lng: -75.1582,
     defaultCategoryId: "music",
     note: "64 Event objects on the homepage, checked in a browser 2026-12-19. www. redirects to the bare domain.",
   },

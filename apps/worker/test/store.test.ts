@@ -3,7 +3,7 @@ import { createDb, type Database, eq, inArray, schema, sql } from "@event-discov
 import type { CategoryId } from "@event-discovery/db/categories";
 import type { NormalizedEvent } from "@event-discovery/db/types";
 import type { Geocoder } from "../src/pipeline/geocode";
-import { createVenueResolver, upsertEvent } from "../src/pipeline/store";
+import { createVenueResolver, regeocodeVenues, upsertEvent } from "../src/pipeline/store";
 
 /** Needs the PostGIS database with migrations and seed applied (CI does both). */
 describe.skipIf(!process.env.DATABASE_URL)("store (database)", () => {
@@ -12,7 +12,7 @@ describe.skipIf(!process.env.DATABASE_URL)("store (database)", () => {
   const start = new Date(Date.now() + 30 * 86_400_000);
   start.setUTCMinutes(0, 0, 0);
   const touched = new Set<string>();
-  const venueNames = [`Testbranch ${tag} Library`, `Nowhere ${tag} Hall`];
+  const venueNames = [`Testbranch ${tag} Library`, `Nowhere ${tag} Hall`, `Misplaced ${tag} Club`];
   const geocodeCalls: string[] = [];
   const geocode: Geocoder = async (q) => {
     geocodeCalls.push(q);
@@ -90,5 +90,14 @@ describe.skipIf(!process.env.DATABASE_URL)("store (database)", () => {
     expect((await store(ev({ sourceId: "free-library", externalId: `${tag}-nw1`, title: "Lost", venue }))).result).toBe("no-venue");
     expect((await store(ev({ sourceId: "free-library", externalId: `${tag}-nw2`, title: "Lost again", venue }))).result).toBe("no-venue");
     expect(geocodeCalls.filter((q) => q.startsWith("Nowhere"))).toHaveLength(1);
+  });
+
+  it("re-geocodes hand-placed venues and moves their events", async () => {
+    const venue = { name: venueNames[2]!, address: "100 Test St", lat: 39.97, lng: -75.15 };
+    const { event } = await store(ev({ sourceId: "jsonld-venues", externalId: `${tag}-mis`, title: `Misplaced ${tag}`, venue }));
+    const moved = await regeocodeVenues(db, async (q) => (q.startsWith("Misplaced") ? { lat: 39.96, lng: -75.15 } : null), log);
+    expect(moved).toBe(1);
+    const [row] = await db.execute<{ lat: number }>(sql`select ST_Y(location) as lat from events where id = ${event!.id}`);
+    expect(row!.lat).toBeCloseTo(39.96);
   });
 });

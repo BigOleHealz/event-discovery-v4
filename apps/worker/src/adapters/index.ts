@@ -1,13 +1,37 @@
+import { PageRenderer } from "../lib/browser";
+import { createHttpClient, type HttpClient } from "../lib/http";
+import { AXS_VENUES, ENSEMBLE_ARTS, ETIX_VENUES } from "../sources/philly-rendered";
 import { freeLibrary } from "./free-library";
 import { jsonldVenues } from "./jsonld-venues";
 import { philaCalendars } from "./phila-calendars";
+import { renderedVenuesAdapter } from "./rendered-venues";
 import { ticketmaster } from "./ticketmaster";
 import type { SourceAdapter } from "./types";
+
+/** Shared headless browser, opened only if a rendered-page source runs. Close it with `closeAdapters`. */
+let renderer: PageRenderer | null = null;
+let rendererHttp: HttpClient | null = null;
+export function useHttpForRenderer(http: HttpClient) {
+  rendererHttp = http;
+}
+const getRenderer = () => (renderer ??= new PageRenderer(rendererHttp ?? createHttpClient()));
+export async function closeAdapters() {
+  await renderer?.close();
+  renderer = null;
+}
 
 /**
  * Registered adapters, keyed by source id. Eventbrite, DICE, Luma and Visit
  * Philadelphia are deliberately absent until there is a decision on their terms.
  */
 export const ADAPTERS: Record<string, SourceAdapter> = Object.fromEntries(
-  [ticketmaster, philaCalendars, freeLibrary, jsonldVenues].map((a) => [a.sourceId, a]),
+  [
+    ticketmaster,
+    philaCalendars,
+    freeLibrary,
+    jsonldVenues,
+    renderedVenuesAdapter("axs-venues", AXS_VENUES, getRenderer),
+    renderedVenuesAdapter("etix-venues", ETIX_VENUES, getRenderer),
+    renderedVenuesAdapter("ensemble-arts", ENSEMBLE_ARTS, getRenderer),
+  ].map((a) => [a.sourceId, a]),
 );
