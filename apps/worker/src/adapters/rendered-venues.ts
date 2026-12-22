@@ -48,9 +48,11 @@ export function renderedVenuesAdapter(
             continue;
           }
           ctx.log(`${venue.name}: ${events.length} events`);
+          ctx.reportVenue(venue.name, events.length);
           yield* events;
         } catch (err) {
           failures++;
+          ctx.reportVenue(venue.name, 0);
           ctx.log(`${venue.name}: ${(err as Error).message.split("\n")[0]}`);
         }
       }

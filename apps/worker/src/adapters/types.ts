@@ -17,6 +17,8 @@ export type AdapterContext = {
   /** End of the ingestion window; adapters may stop early once past it. */
   until: Date;
   log: (message: string) => void;
+  /** Report how many events one venue or feed gave, so a broken one shows up when its source still works. */
+  reportVenue: (name: string, count: number) => void;
 };
 
 /**

@@ -3,7 +3,7 @@
  * in this app. Colours are used for map pins and filter chips.
  *
  * Changing ids here needs a migration of existing events; adding one only needs
- * `pnpm db:seed` (the seed upserts categories).
+ * `pnpm db:seed:reference` (it upserts categories).
  */
 export const CATEGORIES = [
   { id: "music", name: "Music", color: "#7c3aed" },

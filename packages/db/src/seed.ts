@@ -1,9 +1,10 @@
 import { sql } from "drizzle-orm";
 import { CATEGORIES } from "./categories";
-import { createDb } from "./client";
+import { createDb, type Database } from "./client";
 import { toPoint } from "./geo";
-import { categories, events, eventSources, sources, venues } from "./schema";
-import { SEED_EVENTS, SEED_SOURCES, SEED_VENUES } from "./seed-data";
+import { events, eventSources, sources, venues } from "./schema";
+import { SAMPLE_SOURCE, SEED_EVENTS, SEED_VENUES } from "./seed-data";
+import { seedReference } from "./seed-reference";
 
 const TZ = "America/New_York";
 
@@ -21,20 +22,11 @@ export function nyDate(day: number, hour: number, now = new Date()): Date {
   return new Date(guess.getTime() - offsetMin * 60_000);
 }
 
-async function main() {
-  const db = createDb();
-
-  await db
-    .insert(categories)
-    .values(CATEGORIES.map((c, i) => ({ id: c.id, name: c.name, color: c.color, sortOrder: i })))
-    .onConflictDoUpdate({
-      target: categories.id,
-      set: { name: sql`excluded.name`, color: sql`excluded.color`, sortOrder: sql`excluded.sort_order` },
-    });
-
+/** Made-up events at real venues, for local testing and CI only. Needs the reference data first. */
+export async function seedSamples(db: Database) {
   await db
     .insert(sources)
-    .values(SEED_SOURCES.map((s) => ({ ...s })))
+    .values(SAMPLE_SOURCE)
     .onConflictDoUpdate({ target: sources.id, set: { name: sql`excluded.name`, kind: sql`excluded.kind` } });
 
   const venueIds = new Map<string, string>();
@@ -81,10 +73,12 @@ async function main() {
       .onConflictDoUpdate({ target: [eventSources.sourceId, eventSources.externalId], set: { lastSeenAt: new Date() } });
   }
 
-  console.log(`Seeded ${CATEGORIES.length} categories, ${SEED_SOURCES.length} sources, ${venueIds.size} venues, ${SEED_EVENTS.length} events.`);
-  await db.$client.end();
+  console.log(`Seeded ${venueIds.size} venues and ${SEED_EVENTS.length} sample events.`);
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  await main();
+  const db = createDb();
+  await seedReference(db);
+  await seedSamples(db);
+  await db.$client.end();
 }
