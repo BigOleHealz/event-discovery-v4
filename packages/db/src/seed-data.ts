@@ -1,8 +1,10 @@
 import type { CategoryId } from "./categories";
 
+/** Owns the sample events. Only `pnpm db:seed` creates it, so it never appears on a live database. */
+export const SAMPLE_SOURCE = { id: "seed", name: "Sample data for local testing", kind: "seed", enabled: true } as const;
+
 /** Event sources from docs/philadelphia-sources.md. Tier 3 starts disabled pending a terms-of-service decision. */
 export const SEED_SOURCES = [
-  { id: "seed", name: "Sample data for local testing", kind: "seed", enabled: true },
   { id: "ticketmaster", name: "Ticketmaster Discovery API", kind: "api", baseUrl: "https://app.ticketmaster.com/discovery/v2/", enabled: true },
   { id: "phila-gov-calendars", name: "phila.gov calendars API", kind: "ical", baseUrl: "https://developer.phila.gov/api-docs/phila/calendars/v1", enabled: true },
   { id: "free-library", name: "Free Library of Philadelphia", kind: "rss", baseUrl: "https://libwww.freelibrary.org/rss/rssmenu.cfm", enabled: true },
