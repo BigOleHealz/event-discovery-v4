@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   TOKEN_PATTERN,
   createInviteSchema,
+  emailLimitMessage,
   generateInviteToken,
   inviteEmail,
   inviteText,
@@ -28,6 +29,23 @@ describe("invite links", () => {
     const mail = inviteEmail(input);
     expect(mail.html).not.toContain("<b>Sam");
     expect(mail.html).toContain("Jazz &#38; Co");
+  });
+  it("says when, where and why in the email, and leaves out what isn't known", () => {
+    const input = { inviterName: "Sam", eventTitle: "Jazz", url: "https://x.test/invite/a" };
+    const mail = inviteEmail({ ...input, when: "Sat, Dec 26, 4:00 PM", where: "Tom & Co, 1 Main St" });
+    for (const body of [mail.html, mail.text]) {
+      expect(body).toContain("Sat, Dec 26, 4:00 PM");
+      expect(body).toContain("because Sam entered your address");
+    }
+    expect(mail.html).toContain("Tom &#38; Co, 1 Main St");
+    expect(mail.text).toContain("Tom & Co, 1 Main St");
+    const bare = inviteEmail({ ...input, when: null, where: null });
+    expect(bare.html + bare.text).not.toMatch(/null|undefined|<p><\/p>/);
+  });
+  it("explains each email limit", () => {
+    expect(emailLimitMessage(1)).toContain("1 more friend today");
+    expect(emailLimitMessage(0)).toContain("20 invite emails");
+    expect(emailLimitMessage("site")).toContain("Share the link");
   });
 });
 

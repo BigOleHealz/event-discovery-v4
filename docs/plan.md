@@ -2,6 +2,9 @@
 
 Dec 19, 2026 · @bigolehealz
 
+This is the original plan. Where the build went another way, the text says *Changed* or *Built*. Remaining work is in
+[this repo's issues](https://github.com/BigOleHealz/event-discovery-v4/issues).
+
 ## Goal and v1 scope
 
 Build a web app that opens a map centred on your location and shows real upcoming events near you as colour-coded pins, filterable by category, date, time and distance. v1 ships in four steps (below); personal recommendations and Spotify come after v1 because they need usage data and an API approval you can’t control.
@@ -18,7 +21,7 @@ Build a web app that opens a map centred on your location and shows real upcomin
 
 **After v1**
 
-- Recommendations from your saves, RSVPs and clicks.
+- Recommendations from your saves, RSVPs and clicks. *Built early: the “For you” tab.*
 - Spotify link to surface concerts by artists you listen to.
 
 One honest limit: “brought to an event” can only count self-reported RSVPs through your link. The app can’t know who physically showed up unless you add check-in or ticket data later.
@@ -33,13 +36,15 @@ One TypeScript codebase, one Postgres database with PostGIS for “events within
 | Local dev | Docker Compose running Postgres + PostGIS, `next dev` for the app | Whole stack runs on your laptop with seeded test events |
 | Web hosting | Vercel | Your choice; preview deploy per pull request |
 | Database | Postgres + PostGIS on Neon (Vercel Marketplace), via Drizzle ORM | Neon supports PostGIS and plugs into Vercel env vars; fast radius queries for the map |
-| Sign-in | Auth.js with the Google provider | “Sign in with Google” (works for any Google account, Gmail included) |
+| Sign-in | Better Auth with the Google provider (*changed* from Auth.js) | “Sign in with Google” (works for any Google account, Gmail included) |
 | Map | Google Maps JavaScript API, Advanced Markers + marker clustering | You asked for it; clustering keeps dense areas readable |
 | Geocoding | Google Geocoding API | Turns scraped venue addresses into coordinates |
 | Ingestion worker | Separate Node worker on a daily GitHub Actions schedule, writing to the same database | Vercel functions have tight time and size limits that headless browsers blow through |
-| Page extraction | Official APIs, then schema.org JSON-LD, then Playwright + Stagehand LLM extract | Cheapest and most stable source first |
+| Page extraction | Official APIs, then schema.org JSON-LD, then Playwright + our own Claude extraction (*changed* from Stagehand) | Cheapest and most stable source first |
 | Email | Resend | Simple API, free tier, good deliverability |
 | SMS | Phone share sheet in v1, Twilio later | See Risks: app-sent SMS needs carrier registration |
+
+*Changed:* the worker renders these pages with Playwright and makes its own Claude call instead of using Stagehand. The reasons are in [the worker’s README](../apps/worker/README.md). The original reasoning still applies to when to use it:
 
 On Stagehand: it is a good fit for pages with no structured data and changing layouts, because it extracts by instruction instead of brittle CSS selectors. It costs an LLM call per page, so it should be the last resort after an official API or JSON-LD, not the default.
 
@@ -53,7 +58,7 @@ Use official APIs as the backbone and scrape only to fill gaps. Scraping is the 
 | SeatGeek API | Apply for a key | Similar coverage to Ticketmaster; approval not guaranteed (I have not confirmed current terms). |
 | Eventbrite | No public search | Eventbrite [shut down its public event search API in Dec 2019](https://groups.google.com/g/eventbrite-api/c/FT2MsDswdrA). Only scraping reaches it, and its terms forbid that. Treat as optional and at your own risk. |
 | Venue, city and university calendars | Crawl | Many pages embed schema.org `Event` JSON-LD, which parses with no LLM and no layout breakage. Best scraping target. |
-| Pages with no structured data | Playwright + Stagehand | Last resort. LLM cost per page, and breaks when sites redesign. |
+| Pages with no structured data | Playwright + Claude (*changed* from Stagehand) | Last resort. LLM cost per page, and breaks when sites redesign. |
 
 **Pipeline, per run:** fetch, normalise to one event shape, geocode the venue, assign one category from a fixed list (a small LLM call when the source has none), dedupe the same event seen on two sources (match on venue location + start time + fuzzy title), then upsert. Events carry their source URL so the detail panel always links back.
 
@@ -64,41 +69,31 @@ Use official APIs as the backbone and scrape only to fill gaps. Scraping is the 
 Four steps to v1. Step 1 must land first because it fixes the database schema and event shape everyone else builds on; after that, steps 2, 3 and 4 run in parallel as separate workstreams.
 
 1. **Foundation.** Create the repo, Next.js app, Docker Compose for local Postgres + PostGIS, the schema (users, events, venues, categories, invites, RSVPs), Google sign-in, and a map page that centres on your location and shows seeded fake events. Done when it runs locally and on a Vercel preview.
-2. **Event ingestion.** Build the worker: Ticketmaster first, then a JSON-LD crawler for a starter list of local venues, then Stagehand for the few pages that need it. Includes geocoding, categorising, dedupe and a daily GitHub Actions schedule. Done when real events for your city refresh daily without manual steps.
+2. **Event ingestion.** Build the worker: Ticketmaster first, then a JSON-LD crawler for a starter list of local venues, then Claude extraction (*changed* from Stagehand) for the few pages that need it. Includes geocoding, categorising, dedupe and a daily GitHub Actions schedule. Done when real events for your city refresh daily without manual steps.
 3. **Discovery UI.** Colour-coded clustered pins, category / date / time / distance filters, the event detail panel, and an “I’m going” button. Done when you can find something to do this weekend from your phone.
 4. **Invites and tracking.** Invite to the app or to an event by email (Resend) or by text (phone share sheet with a tracked link), accept flow, and a stats page: invites sent, accepted, and people brought per event. Done when a friend can accept from a text and show up in your counts.
 
-**After v1:** recommendations (start with simple scoring on categories you save and attend; add embeddings only if that falls short), then Spotify.
+**After v1:** recommendations (*built early*; start with simple scoring on categories you save and attend; add embeddings only if that falls short), then Spotify.
 
 ### Workstreams and suggested agent settings
 
 | Workstream | Model | Effort | Starts after |
 | --- | --- | --- | --- |
-| 1. Foundation: schema, auth, local setup | Opus 5.5 | High | Your decisions below |
+| 1. Foundation: schema, auth, local setup | Opus 5.5 | High | Your decisions |
 | 2. Event ingestion worker | Opus 5.5 | High | Step 1 schema merged |
 | 3. Discovery UI | Sonnet 5.5 | Medium | Step 1 merged |
 | 4. Invites and tracking | Sonnet 5.5 | Medium | Step 1 merged |
 | Review of each PR before merge | Opus 5.5 | High | Each PR |
-| Runtime: categorising and Stagehand extraction inside the worker | Haiku 5.5 | n/a | Step 2 |
+| Runtime: categorising and page extraction inside the worker | Haiku 5.5 | n/a | Step 2 |
 
 Why these: schema and ingestion decisions are expensive to undo and dedupe is genuinely tricky, so they get the strongest model. UI and invite flows are well-trodden patterns where Sonnet is fast and good enough. The per-page extraction runs thousands of times, so it should use the cheapest model that is accurate on a sample; test Haiku against Sonnet on 50 pages before committing.
 
 Each workstream becomes its own thread with its own branch and pull request, so you can review them separately.
 
-## Decisions and accounts needed from you
+## Decisions and accounts
 
-Step 1 can start as soon as the first two items are settled; the rest can arrive while it runs.
-
-- [ ] **Repo:** a new private GitHub repo (I can create one in your account if you say so), and a name for the app.
-- [ ] **Home city** for the first ingestion run and the starter list of venues.
-- [ ] **Google Cloud project** with billing on: Maps JavaScript API, Geocoding API, and an OAuth client for sign-in. Set a budget alert.
-- [ ] **Ticketmaster developer key** (free).
-- [ ] **Vercel account**, linked to the repo.
-- [ ] **Neon database** (chosen Dec 22, 2026).
-- [ ] **Resend account** and a domain you own for sending invite email.
-- [ ] **Anthropic API key** for the worker’s categorising and Stagehand extraction.
-- [ ] **Eventbrite:** decide whether to scrape it at all, given its terms (my recommendation: skip it for v1).
-- [ ] **Later:** Spotify developer app; Twilio only if you want the app itself to send texts.
+*Changed Dec 22, 2026:* the checklist that was here is now tracked in this repo's issues, so there is one list. The ones
+that need the owner are labelled [`needs-you`](https://github.com/BigOleHealz/event-discovery-v4/issues?q=is%3Aissue+label%3Aneeds-you).
 
 ## Risks
 

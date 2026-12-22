@@ -16,6 +16,7 @@ Set these in Vercel for **Production** only, and redeploy after changing one:
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | OAuth web client |
 | `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`, `NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID` | Browser Maps key and map ID |
 | `GOOGLE_GEOCODING_API_KEY` | Server key for place search. Never prefix it with `NEXT_PUBLIC_` |
+| `RESEND_API_KEY`, `RESEND_FROM` | Not set yet: email invites stay off until a sending domain is verified (#36) |
 
 Pull request previews build without a database, so they show the pages but no events or sign-in. Keep the live
 connection string out of them.
@@ -23,6 +24,9 @@ connection string out of them.
 In Google Cloud, the Maps key and the OAuth client accept `http://localhost:3000` and the live address. A new domain
 must be added to both, and to `BETTER_AUTH_URL`. The Geocoding API is capped at 300 requests a day, shared by place
 search and the daily import.
+
+Invite emails are limited to 20 per person and 90 for the whole site in any 24 hours, to stay under the 100 a day on
+Resend's free plan. After moving to a paid plan, raise `EMAILS_PER_SITE` in `apps/web/src/lib/invite-links.ts`.
 
 ## Hosted database
 

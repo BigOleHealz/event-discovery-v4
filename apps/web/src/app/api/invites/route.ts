@@ -1,5 +1,6 @@
+import { formatWhen } from "@/components/event-format";
 import { emailConfigured, sendEmail } from "@/lib/email";
-import { CLOSED_EVENT_NOTICE, inviteEventState } from "@/lib/invite-event";
+import { CLOSED_EVENT_NOTICE, formatPlace, inviteEventState } from "@/lib/invite-event";
 import {
   EMAIL_NOT_CONFIGURED,
   createInviteSchema,
@@ -10,7 +11,7 @@ import {
   type PreparedInvite,
 } from "@/lib/invite-links";
 import { appBaseUrl, getSessionUser } from "@/lib/invite-session";
-import { createEmailInvite, deleteInvite, getInviteEvent, markShared, prepareInvite } from "@/lib/invites";
+import { createEmailInvites, deleteInvite, getInviteEvent, markShared, prepareInvite } from "@/lib/invites";
 
 export async function POST(request: Request) {
   const user = await getSessionUser();
@@ -29,24 +30,30 @@ export async function POST(request: Request) {
 
   if (body.channel === "email") {
     if (!emailConfigured) return Response.json({ error: EMAIL_NOT_CONFIGURED }, { status: 503 });
-    const results = await Promise.all(
-      [...new Set(body.recipients.map((r) => r.toLowerCase()))].map(async (recipient) => {
-        const invite = await createEmailInvite({ inviterId: user.id, event, recipient });
-        try {
-          const msg = inviteEmail({
-            inviterName: user.name,
-            eventTitle: title,
-            url: inviteUrl(base, invite.token),
-          });
-          await sendEmail({ to: recipient, ...msg });
-        } catch {
-          await deleteInvite(invite.id); // nobody received it
-          return { recipient, sent: false as const };
-        }
-        await markShared(invite.token, user.id, "email");
-        return { recipient, sent: true as const };
-      }),
-    );
+    const recipients = [...new Set(body.recipients.map((r) => r.toLowerCase()))];
+    const created = await createEmailInvites({ inviterId: user.id, event, recipients });
+    if (!created.invites) return Response.json({ error: created.limit }, { status: 429 });
+
+    const results: { recipient: string; sent: boolean }[] = [];
+    // One after another: Resend refuses more than 10 requests a second across the whole site.
+    for (const { id, token, recipient } of created.invites) {
+      try {
+        const msg = inviteEmail({
+          inviterName: user.name,
+          eventTitle: title,
+          when: event && formatWhen(event.startsAt.toISOString()),
+          where: event && formatPlace(event),
+          url: inviteUrl(base, token),
+        });
+        await sendEmail({ to: recipient, ...msg });
+      } catch {
+        await deleteInvite(id); // nobody received it
+        results.push({ recipient, sent: false });
+        continue;
+      }
+      await markShared(token, user.id, "email");
+      results.push({ recipient, sent: true });
+    }
     return Response.json({ results });
   }
 
