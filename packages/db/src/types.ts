@@ -132,7 +132,7 @@ export type MapEvent = EventSummary & {
 };
 
 /** One event on its own page, which also shows events that are no longer on the map. */
-export type EventDetails = MapEvent & { status: "scheduled" | "cancelled" | "postponed" };
+export type EventDetails = MapEvent & { status: "scheduled" | "cancelled" | "postponed" | "unlisted" };
 
 /** A "For you" pick: a map event plus its rank score and why it was picked. */
 export type RecommendedEvent = MapEvent & {

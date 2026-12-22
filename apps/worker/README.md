@@ -58,6 +58,13 @@ patterns, venue list, search radius) can be overridden per deploy through `sourc
    event from another source within 250 m and 90 minutes with a similar title → merge; otherwise insert.
    When sources overlap, the higher-priority one owns the fields (Ticketmaster, then venue sites, then
    city and library feeds) and the others only fill gaps.
+6. **Hide what was removed** (`src/pipeline/unlist.ts`), once after all sources: an upcoming event becomes
+   `unlisted` when none of its sources has listed it for more than 3 days. It keeps its RSVPs and invites, and
+   returns when a source lists it again. An event stays when any of its sources failed, was skipped, is switched off
+   or wasn't part of this run, or when its page couldn't be read (`ctx.reportUnread`). It also stays unless the source
+   still lists a later event at the same venue, and at least as many events there as are missing, because
+   a shortened list looks just like removed events. The Free Library's feeds hold about ten events each, so
+   library events are never hidden.
 
 **Rendered pages.** The browser skips images, fonts and media, waits for the network to settle, and
 can wait for a selector or click a "load more" button (`waitFor`, `loadMore` on the venue entry). The

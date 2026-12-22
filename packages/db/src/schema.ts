@@ -141,7 +141,8 @@ export const venues = pgTable(
   ],
 );
 
-export const eventStatus = pgEnum("event_status", ["scheduled", "cancelled", "postponed"]);
+/** `unlisted`: its sources stopped listing it. Set by the import, never by a source. Kept so RSVPs and invites survive. */
+export const eventStatus = pgEnum("event_status", ["scheduled", "cancelled", "postponed", "unlisted"]);
 
 export const events = pgTable(
   "events",

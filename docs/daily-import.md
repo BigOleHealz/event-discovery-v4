@@ -34,6 +34,16 @@ source id that doesn't exist.
 The table at the end of the "Import events" step shows each source. "venues with 0" names single venues that gave
 nothing; that alone doesn't fail the run.
 
+## Events a venue removes
+
+An event that all its sources have stopped listing for more than 3 days is hidden from the map and "For you". The
+"unlisted" column counts them. Its own page, RSVPs and invites keep working and say it is no longer listed, and it
+returns if a source lists it again. A source that fails or is skipped hides nothing. The rules are in
+[the worker's README](../apps/worker/README.md#pipeline).
+
+To put one back by hand: `update events set status = 'scheduled' where id = '<event id>';`. The next import hides it
+again if its sources still don't list it.
+
 ## Switch off one source
 
 ```sql

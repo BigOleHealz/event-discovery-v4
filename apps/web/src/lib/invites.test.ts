@@ -109,6 +109,15 @@ describe.skipIf(!process.env.DATABASE_URL)("invites", () => {
     expect(await getInviteStats(sam)).toMatchObject({ accepted: 0, broughtTotal: 0 });
   });
 
+  it("keeps the event on an invite after its venue stops listing it", async () => {
+    const token = await shared();
+    await acceptInvite(token, ana, true);
+    await setEvent({ status: "unlisted" });
+    expect((await getInviteByToken(token))?.event).toMatchObject({ title: event.title, status: "unlisted" });
+    expect(await getInviteStats(sam)).toMatchObject({ accepted: 1, broughtTotal: 1 });
+    expect(await acceptInvite(token, ben, true)).toBe("event-closed");
+  });
+
   it("doesn't reuse a deleted event's link to invite someone to the app", async () => {
     const { token } = await prepareInvite(sam, event);
     await getDb().delete(events).where(eq(events.id, event.id));

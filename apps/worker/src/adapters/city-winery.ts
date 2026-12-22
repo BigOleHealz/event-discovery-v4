@@ -24,6 +24,7 @@ const DEFAULTS: CityWineryConfig = {
 
 const API = "https://awsapi.citywinery.com/api/events";
 const PAGE_SIZE = 100;
+const MAX_PAGES = 10;
 
 /**
  * City Winery's events page loads its listings from a public JSON endpoint that returns
@@ -34,7 +35,7 @@ export const cityWinery: SourceAdapter = {
   sourceId: "city-winery",
   async *fetchEvents(source, ctx) {
     const cfg = { ...DEFAULTS, ...(source.config as Partial<CityWineryConfig>) };
-    for (let page = 1; page <= 10; page++) {
+    for (let page = 1; page <= MAX_PAGES; page++) {
       const url = `${API}?${new URLSearchParams({ location: cfg.location, pageSize: String(PAGE_SIZE), page: String(page) })}`;
       const body = await ctx.http.json<{ totalPages?: number; events?: Record<string, unknown>[] }>(url, { signal: ctx.signal, respectRobots: true });
       for (const node of body.events ?? []) {
@@ -42,6 +43,7 @@ export const cityWinery: SourceAdapter = {
         if (e) yield e;
       }
       if (page >= (body.totalPages ?? 1)) break;
+      if (page === MAX_PAGES) ctx.reportUnread();
     }
   },
 };

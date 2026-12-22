@@ -19,6 +19,11 @@ export type AdapterContext = {
   log: (message: string) => void;
   /** Report how many events one venue or feed gave, so a broken one shows up when its source still works. */
   reportVenue: (name: string, count: number) => void;
+  /**
+   * Report that part of the source could not be read, so events missing from this run are not taken
+   * for removed ones. Covers events whose `sourceUrl` starts with `url`; without it, the whole source.
+   */
+  reportUnread: (url?: string) => void;
 };
 
 /**

@@ -6,7 +6,7 @@ import { titleTokens } from "../lib/text";
 /** Haiku 5.5, as the plan says for per-page extraction; override with EXTRACT_MODEL after comparing on real pages. */
 const MODEL = process.env.EXTRACT_MODEL || "claude-haiku-5-5";
 /** About 40k tokens of page text; event listings fit well inside this. */
-const MAX_CHARS = 160_000;
+export const MAX_CHARS = 160_000;
 
 const ExtractedEvent = z.object({
   title: z.string(),

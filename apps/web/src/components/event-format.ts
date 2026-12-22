@@ -8,7 +8,8 @@ export const SITE_TITLE = "Event Discovery";
 
 /** An event's name as shown in the browser tab and link previews. */
 export function eventTitle(e: { title: string; status?: EventDetails["status"] }): string {
-  return e.status && e.status !== "scheduled" ? `${e.title} (${e.status})` : e.title;
+  if (!e.status || e.status === "scheduled") return e.title;
+  return `${e.title} (${e.status === "unlisted" ? "no longer listed" : e.status})`;
 }
 
 export function formatPrice(e: Pick<MapEvent, "priceMin" | "priceMax">): string | null {
