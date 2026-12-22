@@ -34,8 +34,8 @@ Neon gives two for the same database. Its console shows both under **Connect**.
 
 | String | Used by | Settings |
 | --- | --- | --- |
-| Pooled (`-pooler` in the host) | Website on Vercel, importer on Render | `DATABASE_URL`, with `DATABASE_PREPARE=false` |
-| Direct | Migrations, reference data, backups | Never set on Vercel or Render |
+| Pooled (`-pooler` in the host) | Website on Vercel, importer on GitHub Actions | `DATABASE_URL`, with `DATABASE_PREPARE=false` |
+| Direct | Migrations, reference data, backups | Never set on Vercel or GitHub |
 
 Keep them out of the repo. On the owner's Mac they are in `.env.neon.local` at the repo root, which git ignores and
 nothing loads by itself: `DATABASE_URL` is the pooled string and `DATABASE_URL_DIRECT` the direct one. `.env` stays
@@ -61,7 +61,7 @@ Never run plain `pnpm db:seed` or `pnpm test` against it: the first adds made-up
 
 ### Check it with a small import
 
-City Winery needs no API key and supplies its own coordinates. This uses the pooled string, as Render will.
+City Winery needs no API key and supplies its own coordinates. This uses the pooled string, as the daily import does.
 
 ```sh
 ( set -a; . ./.env.neon.local; set +a; pnpm worker --source city-winery --days 14 )

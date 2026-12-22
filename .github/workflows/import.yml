@@ -75,7 +75,8 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           TITLE: The daily event import is failing
         run: |
-          open=$(gh issue list --state open --app github-actions --limit 100 --json number,title \
+          # Not `gh issue list --app`: it goes through search, which missed an open issue here.
+          open=$(gh api "repos/$GH_REPO/issues?state=open&creator=app/github-actions&per_page=100" \
             --jq 'map(select(.title == env.TITLE))[0].number // empty')
           if [ "$RESULT" = success ]; then
             if [ -n "$open" ] && [ -z "$SOURCE" ]; then
