@@ -1,9 +1,12 @@
 import "server-only";
 import { headers } from "next/headers";
-import { auth } from "./auth";
+import { getAuth } from "./auth";
 
 export async function getSessionUser() {
-  const session = await auth.api.getSession({ headers: await headers() });
+  const requestHeaders = await headers();
+  // Preview deploys have no database, so nobody can be signed in there.
+  if (!process.env.DATABASE_URL) return null;
+  const session = await getAuth().api.getSession({ headers: requestHeaders });
   return session?.user ?? null;
 }
 
