@@ -7,6 +7,7 @@ import {
   DEFAULT_TIME_ZONE,
   hoursForTimeOfDay,
   MAX_SEARCH_EVENTS,
+  type EventDetails,
   type EventSearch,
   type EventSearchResult,
   type MapEvent,
@@ -51,10 +52,10 @@ export async function findEventsInBounds(db: Database, q: EventSearch): Promise<
   return { events: rows.map(toIsoDates), total };
 }
 
-/** One event in full, or null when there is none with this id. */
-export async function getEvent(db: Database, id: string): Promise<MapEvent | null> {
+/** One event by id, whatever its date or status. Null when there is no such event. */
+export async function findEventById(db: Database, id: string): Promise<EventDetails | null> {
   const [row] = await db
-    .select(mapEventColumns)
+    .select({ ...mapEventColumns, status: events.status })
     .from(events)
     .leftJoin(venues, eq(events.venueId, venues.id))
     .where(eq(events.id, id));

@@ -38,8 +38,8 @@ describe("createInviteSchema", () => {
     const many = Array.from({ length: 11 }, (_, i) => `a${i}@b.co`);
     expect(createInviteSchema.safeParse({ channel: "email", recipients: many }).success).toBe(false);
   });
-  it("accepts sms and link invites with no recipient", () => {
-    expect(createInviteSchema.safeParse({ channel: "sms" }).success).toBe(true);
+  it("accepts link invites with no recipient", () => {
+    expect(createInviteSchema.safeParse({ channel: "link" }).success).toBe(true);
     expect(createInviteSchema.safeParse({ channel: "link", eventId: crypto.randomUUID() }).success).toBe(true);
   });
 });

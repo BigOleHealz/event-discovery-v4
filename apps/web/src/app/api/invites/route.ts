@@ -1,7 +1,16 @@
 import { emailConfigured, sendEmail } from "@/lib/email";
-import { createInviteSchema, inviteEmail, inviteText, inviteUrl, smsHref } from "@/lib/invite-links";
+import { CLOSED_EVENT_NOTICE, inviteEventState } from "@/lib/invite-event";
+import {
+  EMAIL_NOT_CONFIGURED,
+  createInviteSchema,
+  inviteEmail,
+  inviteText,
+  inviteUrl,
+  smsHref,
+  type PreparedInvite,
+} from "@/lib/invite-links";
 import { appBaseUrl, getSessionUser } from "@/lib/invite-session";
-import { createInvite, deleteInvite, eventTitle } from "@/lib/invites";
+import { createEmailInvite, deleteInvite, getInviteEvent, markShared, prepareInvite } from "@/lib/invites";
 
 export async function POST(request: Request) {
   const user = await getSessionUser();
@@ -11,22 +20,18 @@ export async function POST(request: Request) {
   if (!parsed.success) return Response.json({ error: "Invalid invite request" }, { status: 400 });
   const body = parsed.data;
 
-  const title = body.eventId ? await eventTitle(body.eventId) : null;
-  if (body.eventId && !title) return Response.json({ error: "Event not found" }, { status: 404 });
+  const event = body.eventId ? await getInviteEvent(body.eventId) : null;
+  if (body.eventId && !event) return Response.json({ error: "Event not found" }, { status: 404 });
+  const state = event ? inviteEventState(event, new Date()) : "open";
+  if (state !== "open") return Response.json({ error: CLOSED_EVENT_NOTICE[state] }, { status: 409 });
+  const title = event?.title ?? null;
   const base = appBaseUrl(request);
 
   if (body.channel === "email") {
-    if (!emailConfigured) {
-      return Response.json({ error: "Email invites are not configured (RESEND_API_KEY)" }, { status: 503 });
-    }
+    if (!emailConfigured) return Response.json({ error: EMAIL_NOT_CONFIGURED }, { status: 503 });
     const results = await Promise.all(
       [...new Set(body.recipients.map((r) => r.toLowerCase()))].map(async (recipient) => {
-        const invite = await createInvite({
-          inviterId: user.id,
-          channel: "email",
-          eventId: body.eventId,
-          recipient,
-        });
+        const invite = await createEmailInvite({ inviterId: user.id, event, recipient });
         try {
           const msg = inviteEmail({
             inviterName: user.name,
@@ -34,19 +39,20 @@ export async function POST(request: Request) {
             url: inviteUrl(base, invite.token),
           });
           await sendEmail({ to: recipient, ...msg });
-          return { recipient, sent: true as const };
         } catch {
-          await deleteInvite(invite.id); // don't count an invite nobody received
+          await deleteInvite(invite.id); // nobody received it
           return { recipient, sent: false as const };
         }
+        await markShared(invite.token, user.id, "email");
+        return { recipient, sent: true as const };
       }),
     );
     return Response.json({ results });
   }
 
-  // SMS goes through the phone's share sheet, so there is no recipient to record.
-  const invite = await createInvite({ inviterId: user.id, channel: body.channel, eventId: body.eventId });
-  const url = inviteUrl(base, invite.token);
+  // Sharing and texting happen on the phone, so there is no recipient to record.
+  const { token } = await prepareInvite(user.id, event);
+  const url = inviteUrl(base, token);
   const text = inviteText({ inviterName: user.name, eventTitle: title, url });
-  return Response.json({ url, text, smsHref: smsHref(text) });
+  return Response.json({ token, url, text, smsHref: smsHref(text) } satisfies PreparedInvite);
 }

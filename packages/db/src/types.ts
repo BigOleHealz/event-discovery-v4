@@ -131,6 +131,9 @@ export type MapEvent = EventSummary & {
   currency: string | null;
 };
 
+/** One event on its own page, which also shows events that are no longer on the map. */
+export type EventDetails = MapEvent & { status: "scheduled" | "cancelled" | "postponed" };
+
 /** A "For you" pick: a map event plus its rank score and why it was picked. */
 export type RecommendedEvent = MapEvent & {
   distanceKm: number;

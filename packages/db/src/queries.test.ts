@@ -2,7 +2,7 @@ import { eq, like } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb } from "./client";
 import { toPoint } from "./geo";
-import { findEventsInBounds, getEvent, getInterestSignals, getRsvp, recommendEvents, setPickedCategories, setRsvp } from "./queries";
+import { findEventById, findEventsInBounds, getInterestSignals, getRsvp, recommendEvents, setPickedCategories, setRsvp } from "./queries";
 import * as schema from "./schema";
 import { hoursForTimeOfDay } from "./types";
 
@@ -24,6 +24,25 @@ describe.skipIf(!process.env.DATABASE_URL)("findEventsInBounds filters", () => {
   const phillyBox: [number, number, number, number] = [-75.3, 39.85, -75.0, 40.05];
   const search = async (extra: Partial<Parameters<typeof findEventsInBounds>[1]> = {}) =>
     (await findEventsInBounds(db, { bbox: phillyBox, from: new Date(0), ...extra })).events;
+
+  it("finds one event by id in full, plus its status", async () => {
+    const [first] = await search();
+    expect(await findEventById(db, first!.id)).toMatchObject({ ...first, description: expect.any(String), status: "scheduled" });
+    expect(await findEventById(db, "00000000-0000-4000-8000-000000000000")).toBeNull();
+  });
+
+  it("finds an event by id even when it is cancelled", async () => {
+    const [first] = await search();
+    await db
+      .transaction(async (tx) => {
+        await tx.update(schema.events).set({ status: "cancelled" }).where(eq(schema.events.id, first!.id));
+        expect((await findEventById(tx as unknown as typeof db, first!.id))?.status).toBe("cancelled");
+        throw new Error("undo");
+      })
+      .catch((e: Error) => {
+        if (e.message !== "undo") throw e;
+      });
+  });
 
   it("narrows by category", async () => {
     const all = await search();
@@ -100,11 +119,10 @@ describe.skipIf(!process.env.DATABASE_URL)("findEventsInBounds with many events"
     expect(total).toBe(TOTAL / 2);
   });
 
-  it("leaves the description to getEvent", async () => {
+  it("leaves the description to findEventById", async () => {
     const { events } = await findEventsInBounds(db, { bbox, limit: 1 });
     expect(events[0]).not.toHaveProperty("description");
-    expect(await getEvent(db, events[0]!.id)).toMatchObject({ ...events[0], description: "Only in the full event" });
-    expect(await getEvent(db, "00000000-0000-0000-0000-000000000000")).toBeNull();
+    expect(await findEventById(db, events[0]!.id)).toMatchObject({ description: "Only in the full event" });
   });
 });
 

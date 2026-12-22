@@ -232,8 +232,12 @@ export const invites = pgTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     eventId: uuid("event_id").references(() => events.id, { onDelete: "set null" }),
+    /** The event's title when the invite was made. Still set after the event is deleted, when `eventId` turns null. */
+    eventTitle: text("event_title"),
     channel: inviteChannel("channel").notNull(),
     recipient: text("recipient"),
+    /** Null while a link is only prepared. Such a link is not counted, and is reused until it is shared. */
+    sharedAt: timestamp("shared_at", { withTimezone: true }),
     openedAt: timestamp("opened_at", { withTimezone: true }),
     acceptedAt: timestamp("accepted_at", { withTimezone: true }),
     acceptedUserId: text("accepted_user_id").references(() => user.id, { onDelete: "set null" }),

@@ -14,7 +14,7 @@ export function SignInButton({ enabled }: { enabled: boolean }) {
     <button
       type="button"
       className="rounded bg-neutral-900 px-3 py-1.5 text-sm text-white hover:bg-neutral-700"
-      onClick={() => authClient.signIn.social({ provider: "google", callbackURL: "/" })}
+      onClick={() => authClient.signIn.social({ provider: "google", callbackURL: window.location.pathname })}
     >
       Sign in with Google
     </button>
