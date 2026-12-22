@@ -1,6 +1,7 @@
-import { eq } from "drizzle-orm";
+import { eq, like } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb } from "./client";
+import { toPoint } from "./geo";
 import { findEventById, findEventsInBounds, getInterestSignals, getRsvp, recommendEvents, setPickedCategories, setRsvp } from "./queries";
 import * as schema from "./schema";
 import { hoursForTimeOfDay } from "./types";
@@ -21,12 +22,12 @@ describe.skipIf(!process.env.DATABASE_URL)("findEventsInBounds filters", () => {
   afterAll(() => db.$client.end());
 
   const phillyBox: [number, number, number, number] = [-75.3, 39.85, -75.0, 40.05];
-  const search = (extra: Partial<Parameters<typeof findEventsInBounds>[1]> = {}) =>
-    findEventsInBounds(db, { bbox: phillyBox, from: new Date(0), ...extra });
+  const search = async (extra: Partial<Parameters<typeof findEventsInBounds>[1]> = {}) =>
+    (await findEventsInBounds(db, { bbox: phillyBox, from: new Date(0), ...extra })).events;
 
-  it("finds one event by id in the same shape, plus its status", async () => {
+  it("finds one event by id in full, plus its status", async () => {
     const [first] = await search();
-    expect(await findEventById(db, first!.id)).toEqual({ ...first, status: "scheduled" });
+    expect(await findEventById(db, first!.id)).toMatchObject({ ...first, description: expect.any(String), status: "scheduled" });
     expect(await findEventById(db, "00000000-0000-4000-8000-000000000000")).toBeNull();
   });
 
@@ -77,6 +78,51 @@ describe.skipIf(!process.env.DATABASE_URL)("findEventsInBounds filters", () => {
     const all = await search({ from: new Date() });
     const soon = await search({ from: new Date(), to: new Date(Date.now() + 36 * 3600_000) });
     expect(soon.length).toBeLessThan(all.length);
+  });
+});
+
+describe.skipIf(!process.env.DATABASE_URL)("findEventsInBounds with many events", () => {
+  const db = createDb(process.env.DATABASE_URL!);
+  // An empty patch of ocean, so other events in the database don't change the counts.
+  const bbox: [number, number, number, number] = [-40.1, 29.9, -39.9, 30.1];
+  const prefix = `test-many-${Date.now()}`;
+  const TOTAL = 620;
+  const start = Date.now() + 86_400_000;
+
+  beforeAll(async () => {
+    await db.insert(schema.events).values(
+      Array.from({ length: TOTAL }, (_, i) => ({
+        title: `Many ${i}`,
+        description: "Only in the full event",
+        categoryId: i % 2 ? "music" : "comedy",
+        startsAt: new Date(start + i * 60_000),
+        location: toPoint(-40, 30) as never,
+        dedupeKey: `${prefix}-${i}`,
+      })),
+    );
+  });
+  afterAll(async () => {
+    await db.delete(schema.events).where(like(schema.events.dedupeKey, `${prefix}-%`));
+    await db.$client.end();
+  });
+
+  it("returns every match, including the latest, with the true total", async () => {
+    const { events, total } = await findEventsInBounds(db, { bbox });
+    expect(total).toBe(TOTAL);
+    expect(events).toHaveLength(TOTAL);
+    expect(events.at(-1)!.title).toBe(`Many ${TOTAL - 1}`);
+  });
+
+  it("counts matches past the limit with the same filters", async () => {
+    const { events, total } = await findEventsInBounds(db, { bbox, categoryIds: ["music"], limit: 100 });
+    expect(events).toHaveLength(100);
+    expect(total).toBe(TOTAL / 2);
+  });
+
+  it("leaves the description to findEventById", async () => {
+    const { events } = await findEventsInBounds(db, { bbox, limit: 1 });
+    expect(events[0]).not.toHaveProperty("description");
+    expect(await findEventById(db, events[0]!.id)).toMatchObject({ description: "Only in the full event" });
   });
 });
 

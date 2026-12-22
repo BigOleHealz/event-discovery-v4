@@ -1,4 +1,4 @@
-import type { MapEvent } from "@event-discovery/db/types";
+import type { EventSummary } from "@event-discovery/db/types";
 
 export type VenueGroup = {
   /** Coordinates rounded to ~1 m, shared by every event in the group. */
@@ -6,15 +6,15 @@ export type VenueGroup = {
   lat: number;
   lng: number;
   venueName: string | null;
-  events: MapEvent[];
+  events: EventSummary[];
 };
 
-export function locationKey(e: Pick<MapEvent, "lat" | "lng">): string {
+export function locationKey(e: Pick<EventSummary, "lat" | "lng">): string {
   return `${e.lat.toFixed(5)},${e.lng.toFixed(5)}`;
 }
 
 /** Groups events that sit at the same spot, so a venue with many events gets one pin. Order follows first appearance. */
-export function groupByLocation(events: MapEvent[]): VenueGroup[] {
+export function groupByLocation(events: EventSummary[]): VenueGroup[] {
   const groups = new Map<string, VenueGroup>();
   for (const e of events) {
     const key = locationKey(e);

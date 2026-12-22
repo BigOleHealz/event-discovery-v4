@@ -89,27 +89,45 @@ export type EventSearch = {
   timeZone?: string;
   /** Only events within `radiusKm` of this point. */
   near?: { lng: number; lat: number; radiusKm: number };
+  /** Defaults to, and is capped at, `MAX_SEARCH_EVENTS`. */
   limit?: number;
 };
 
+/**
+ * Safety limit on one search. An `EventSummary` is about 65 bytes on the wire
+ * once gzipped, so this is roughly 330 KB.
+ */
+export const MAX_SEARCH_EVENTS = 5000;
+
 export const DEFAULT_TIME_ZONE = "America/New_York";
 
-/** What the map API returns for each pin. */
-export type MapEvent = {
+/** What a search returns for each event: enough for its pin and its list row, kept small for phones. */
+export type EventSummary = {
   id: string;
   title: string;
-  description: string | null;
   categoryId: string;
   startsAt: string;
   endsAt: string | null;
   lat: number;
   lng: number;
   venueName: string | null;
+  priceMin: string | null;
+  priceMax: string | null;
+};
+
+export type EventSearchResult = {
+  /** Soonest first, at most `MAX_SEARCH_EVENTS`. */
+  events: EventSummary[];
+  /** How many events match, including any past the limit. */
+  total: number;
+};
+
+/** One event in full, for the detail view. */
+export type MapEvent = EventSummary & {
+  description: string | null;
   venueAddress: string | null;
   url: string | null;
   imageUrl: string | null;
-  priceMin: string | null;
-  priceMax: string | null;
   currency: string | null;
 };
 

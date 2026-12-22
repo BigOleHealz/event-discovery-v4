@@ -1,7 +1,7 @@
 "use client";
 
 import { categoryName, categoryColor } from "@event-discovery/db/categories";
-import type { EventDetails, MapEvent, RsvpStatus } from "@event-discovery/db/types";
+import type { EventDetails, EventSummary, RsvpStatus } from "@event-discovery/db/types";
 import Link from "next/link";
 import { CLOSED_EVENT_NOTICE, formatPlace, inviteEventState } from "@/lib/invite-event";
 import { directionsHref, formatPrice, formatWhen } from "./event-format";
@@ -15,20 +15,25 @@ const MAIN =
 
 /**
  * The full description of one event. On phones the main actions stay at the bottom of the sheet.
- * Render with `key={event.id}`. List events have no status, because lists only hold scheduled ones.
+ * Render with `key={event.id}`. An event from the list shows what it has while the rest loads; it has no
+ * status, because lists only hold scheduled ones.
  */
 export function EventDetail({
   event,
+  loadFailed = false,
   onBack,
   onRsvpChange,
 }: {
-  event: MapEvent & Partial<Pick<EventDetails, "status">>;
+  event: EventSummary & Partial<EventDetails>;
+  /** The rest of the event could not be loaded. */
+  loadFailed?: boolean;
   onBack: () => void;
   onRsvpChange?: () => void;
 }) {
   const rsvp = useRsvp(event.id, onRsvpChange);
   const price = formatPrice(event);
-  const place = formatPlace(event);
+  const venue = { ...event, venueAddress: event.venueAddress ?? null };
+  const place = formatPlace(venue);
   const state = inviteEventState(
     {
       status: event.status ?? "scheduled",
@@ -86,7 +91,7 @@ export function EventDetail({
             <dd>
               {place && <span className="block break-words">{place}</span>}
               <a
-                href={directionsHref(event)}
+                href={directionsHref(venue)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex min-h-11 items-center underline md:min-h-0"
@@ -104,6 +109,9 @@ export function EventDetail({
         </dl>
         {event.description && (
           <p className="break-words text-neutral-700 dark:text-neutral-300">{event.description}</p>
+        )}
+        {loadFailed && (
+          <p className="text-neutral-600 dark:text-neutral-400">Couldn&apos;t load the full description.</p>
         )}
         <div className="flex flex-wrap gap-2">
           {open && rsvpButton("interested", "Interested", SMALL)}

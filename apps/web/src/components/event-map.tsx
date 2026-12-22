@@ -8,7 +8,7 @@ import {
   type MapEvent as GoogleMapEvent,
 } from "@vis.gl/react-google-maps";
 import { CATEGORIES } from "@event-discovery/db/categories";
-import type { BBox, EventDetails, MapEvent } from "@event-discovery/db/types";
+import type { BBox, EventDetails, EventSearchResult, EventSummary } from "@event-discovery/db/types";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import {
@@ -26,6 +26,7 @@ import { latBelow, MAP_BOTTOM_PX, NEXT_SNAP, SNAP_CLASS, snapHeights, TOP_BAR_PX
 import { groupByLocation, type VenueGroup } from "@/lib/venue-groups";
 import { ClusteredEventMarkers } from "./clustered-markers";
 import { EventDetail } from "./event-detail";
+import { formatCount } from "./event-format";
 import { EventList } from "./event-list";
 import { FiltersPanel } from "./filters-panel";
 import { FiltersScreen } from "./filters-screen";
@@ -40,8 +41,6 @@ export const DEFAULT_CENTER: Point = { lat: 39.9526, lng: -75.1652 };
 const DEFAULT_ZOOM = 13;
 /** Without a map there are no bounds, so list events this far around the centre. */
 const LIST_ONLY_RADIUS_KM = milesToKm(10);
-/** The search API returns at most this many events. */
-const MAX_EVENTS = 500;
 
 const API_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ?? "";
 const MAP_ID = process.env.NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID || "DEMO_MAP_ID";
@@ -95,7 +94,7 @@ function Discovery({
     }
   }
   /** Events that have been opened, since they may not be in the current results. */
-  const [opened, setOpened] = useState<Record<string, MapEvent | EventDetails>>(
+  const [opened, setOpened] = useState<Record<string, EventSummary & Partial<EventDetails>>>(
     initialEvent ? { [initialEvent.id]: initialEvent } : {},
   );
   /** Set when a multi-event venue pin is clicked: the list then shows only that venue's events. */
@@ -153,14 +152,18 @@ function Discovery({
   const queryBounds = mapEnabled
     ? (heldBounds ?? bounds)
     : bboxAround(center.point, filters.radiusKm ?? LIST_ONLY_RADIUS_KM);
-  const { events, loading, error } = useEvents(queryBounds, filters, center.point);
+  const { events, total, loading, error } = useEvents(queryBounds, filters, center.point);
 
   /** "For you" picks, reported by the panel so the map can show just them. */
-  const [forYouEvents, setForYouEvents] = useState<MapEvent[]>([]);
+  const [forYouEvents, setForYouEvents] = useState<EventSummary[]>([]);
   const listed = tab === "for-you" ? forYouEvents : events;
-  const detail = eventId ? (opened[eventId] ?? listed.find((e) => e.id === eventId) ?? null) : null;
+  const detail: (EventSummary & Partial<EventDetails>) | null = eventId ? (opened[eventId] ?? listed.find((e) => e.id === eventId) ?? null) : null;
   // With an event open the list holds still, so pins for the area on screen come from their own search.
-  const around = useEvents(mapEnabled && eventId && tab === "all" ? bounds : null, filters, center.point);
+  const around = useEvents(
+    mapEnabled && eventId && tab === "all" && bounds !== heldBounds ? bounds : null,
+    filters,
+    center.point,
+  );
   const groups = useMemo(() => {
     if (!eventId) return groupByLocation(listed);
     const all = [...listed, ...(tab === "all" ? around.events : []), ...(detail ? [detail] : [])];
@@ -169,7 +172,7 @@ function Discovery({
   const venue = venueKey ? (groups.find((g) => g.key === venueKey) ?? null) : null;
 
   const openEvent = useCallback(
-    (e: MapEvent) => {
+    (e: EventSummary) => {
       setOpened((o) => (o[e.id] ? o : { ...o, [e.id]: e }));
       if (e.id !== eventId) showEventPath(e.id, eventId !== null);
     },
@@ -177,7 +180,7 @@ function Discovery({
   );
   /** A pin click opens either that single event or the venue's event list. */
   const openEventFromPin = useCallback(
-    (e: MapEvent) => {
+    (e: EventSummary) => {
       setVenueKey(null);
       openEvent(e);
     },
@@ -193,8 +196,15 @@ function Discovery({
     [eventId, setSnap],
   );
 
-  // Forward to an event that is no longer in memory: load it.
-  const missingId = eventId && !detail ? eventId : null;
+  // Search results leave out the description and links, and Forward can lead to an event that is no longer in
+  // memory: load the event in full.
+  const [failedId, setFailedId] = useState<string | null>(null);
+  const missingId = eventId && detail?.description === undefined ? eventId : null;
+  const onLoadFailed = useEffectEvent((id: string) => {
+    if (detail) return setFailedId(id);
+    setNotice("Couldn't open that event");
+    window.history.replaceState(null, "", "/");
+  });
   useEffect(() => {
     if (!missingId) return;
     const ctrl = new AbortController();
@@ -205,9 +215,7 @@ function Discovery({
         setOpened((o) => ({ ...o, [event.id]: event }));
       })
       .catch(() => {
-        if (ctrl.signal.aborted) return;
-        setNotice("Couldn't open that event");
-        window.history.replaceState(null, "", "/");
+        if (!ctrl.signal.aborted) onLoadFailed(missingId);
       });
     return () => ctrl.abort();
   }, [missingId]);
@@ -226,8 +234,7 @@ function Discovery({
     [eventId],
   );
 
-  const count = events.length >= MAX_EVENTS ? `${MAX_EVENTS}+` : String(events.length);
-  const countLabel = `${count} ${events.length === 1 ? "event" : "events"}`;
+  const countLabel = formatCount(total);
   const picksLabel = `${forYouEvents.length} ${forYouEvents.length === 1 ? "pick" : "picks"}`;
   /** The line on the sheet's handle, all that shows when the sheet is lowered. */
   const sheetTitle = eventId
@@ -368,6 +375,7 @@ function Discovery({
             <EventDetail
               key={detail.id}
               event={detail}
+              loadFailed={failedId === detail.id && detail.description === undefined}
               onBack={leaveEventPath}
               onRsvpChange={() => setRsvpVersion((v) => v + 1)}
             />
@@ -391,7 +399,7 @@ function Discovery({
                     Show all
                   </button>
                 </div>
-                <EventList events={venue.events} loading={false} error={null} selectedId={null} onSelect={openEvent} />
+                <EventList key={venue.key} events={venue.events} total={venue.events.length} loading={false} error={null} selectedId={null} onSelect={openEvent} />
               </>
             )}
             <div hidden={Boolean(venue) || tab !== "for-you"}>
@@ -406,7 +414,7 @@ function Discovery({
               />
             </div>
             {!venue && tab === "all" && (
-              <EventList events={events} loading={loading} error={error} selectedId={null} onSelect={openEvent} />
+              <EventList events={events} total={total} loading={loading} error={error} selectedId={null} onSelect={openEvent} />
             )}
           </div>
         </div>
@@ -436,9 +444,10 @@ function Discovery({
 
 /** Loads events for the current bounds and filters, cancelling any request still in flight. */
 function useEvents(bounds: BBox | null, filters: Filters, center: Point) {
-  const [result, setResult] = useState<{ key: string; events: MapEvent[]; error: string | null }>({
+  const [result, setResult] = useState<EventSearchResult & { key: string; error: string | null }>({
     key: "",
     events: [],
+    total: 0,
     error: null,
   });
   // The centre only matters to the query when a distance filter is on.
@@ -459,9 +468,9 @@ function useEvents(bounds: BBox | null, filters: Filters, center: Point) {
     fetch(`/api/events?${query}`, { signal: ctrl.signal })
       .then(async (res) => {
         if (!res.ok) throw new Error(`Event search failed (${res.status})`);
-        return ((await res.json()) as { events: MapEvent[] }).events;
+        return (await res.json()) as EventSearchResult;
       })
-      .then((events) => setResult({ key, events, error: null }))
+      .then(({ events, total }) => setResult({ key, events, total, error: null }))
       .catch((e: unknown) => {
         if (ctrl.signal.aborted) return;
         setResult((r) => ({ ...r, key, error: e instanceof Error ? e.message : String(e) }));
@@ -471,7 +480,7 @@ function useEvents(bounds: BBox | null, filters: Filters, center: Point) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
-  return { events: result.events, loading: key !== result.key, error: result.error };
+  return { events: result.events, total: result.total, loading: key !== result.key, error: result.error };
 }
 
 /** Map positions that must outlive the map itself. */
@@ -498,7 +507,7 @@ function MapView({
   groups: VenueGroup[];
   selectedId: string | null;
   selectedVenueKey: string | null;
-  onSelectEvent: (e: MapEvent) => void;
+  onSelectEvent: (e: EventSummary) => void;
   onSelectVenue: (g: VenueGroup) => void;
   center: Center;
   radiusKm: number | null;
