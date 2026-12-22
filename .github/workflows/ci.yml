@@ -36,4 +36,7 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm test
+      # Vercel previews build without a database, so the build must not need one.
       - run: pnpm build
+        env:
+          DATABASE_URL: ""

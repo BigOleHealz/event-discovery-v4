@@ -1,10 +1,10 @@
-import { headers } from "next/headers";
 import Link from "next/link";
 import { cache, Suspense } from "react";
 import { AccountMenu } from "@/components/account-menu";
 import { EventMap } from "@/components/event-map";
 import { SignInButton, SignOutButton } from "@/components/user-menu";
-import { auth, googleConfigured } from "@/lib/auth";
+import { googleConfigured } from "@/lib/auth";
+import { getSessionUser } from "@/lib/invite-session";
 
 export default function Home() {
   return (
@@ -36,10 +36,7 @@ export default function Home() {
 }
 
 /** Shared by the desktop header and the phone account button, so one page load checks the session once. */
-const getUserName = cache(async () => {
-  const session = await auth.api.getSession({ headers: await headers() });
-  return session?.user.name ?? null;
-});
+const getUserName = cache(async () => (await getSessionUser())?.name ?? null);
 
 async function UserMenu() {
   const name = await getUserName();
