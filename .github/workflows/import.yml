@@ -1,0 +1,90 @@
+name: Daily event import
+
+# Writes to the live database. The repo and these logs are public, so never add a
+# pull_request or pull_request_target trigger, and never print a secret.
+on:
+  schedule:
+    # Off the hour, because GitHub delays or drops runs at busy times.
+    - cron: "17 9 * * *" # UTC: 4:17 AM EST, 5:17 AM EDT
+  workflow_dispatch:
+    inputs:
+      source:
+        description: Import only this source id (blank for all). An unknown id fails, which tests the alert.
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: import
+  cancel-in-progress: false
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      # GitHub hides a secret only where it appears whole. Hide the parts an error could print, too.
+      - name: Check secrets
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          node -e '
+            let u;
+            try { u = new URL(process.env.DATABASE_URL); } catch {
+              console.log("::error::The DATABASE_URL secret is missing or is not a postgres:// address.");
+              process.exit(1);
+            }
+            const parts = [u.hostname, u.password, decodeURIComponent(u.password)];
+            for (const p of new Set(parts)) if (p) console.log(`::add-mask::${p}`);
+          '
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter "@event-discovery/worker..."
+      - run: pnpm --filter @event-discovery/worker exec playwright install --with-deps chromium
+      - name: Import events
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_PREPARE: "false" # Neon's pooled address
+          GOOGLE_GEOCODING_API_KEY: ${{ secrets.GOOGLE_GEOCODING_API_KEY }}
+          TICKETMASTER_API_KEY: ${{ secrets.TICKETMASTER_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          SOURCE: ${{ inputs.source }}
+        run: pnpm worker ${SOURCE:+--source "$SOURCE"}
+
+  # One open issue while the import is failing, closed by the next full run that works.
+  alert:
+    needs: import
+    if: always() && needs.import.result != 'skipped'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          RESULT: ${{ needs.import.result }}
+          SOURCE: ${{ inputs.source }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TITLE: The daily event import is failing
+        run: |
+          open=$(gh issue list --state open --app github-actions --limit 100 --json number,title \
+            --jq 'map(select(.title == env.TITLE))[0].number // empty')
+          if [ "$RESULT" = success ]; then
+            if [ -n "$open" ] && [ -z "$SOURCE" ]; then
+              gh issue close "$open" --comment "The import works again: $RUN_URL"
+            fi
+          elif [ -n "$open" ]; then
+            gh issue comment "$open" --body "@$OWNER The import ended with \"$RESULT\" again: $RUN_URL"
+          else
+            gh issue create --title "$TITLE" --assignee "$OWNER" --body "@$OWNER The import ended with \"$RESULT\": $RUN_URL
+
+          The table at the end of the \"Import events\" step shows which source failed. Sources that worked were still saved. This issue closes itself after the next full import that works."
+          fi
