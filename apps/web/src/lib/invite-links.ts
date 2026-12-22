@@ -42,14 +42,21 @@ export function inviteEmail(input: InviteMessageInput): { subject: string; html:
   return { subject, html, text: inviteText(input) };
 }
 
+export const EMAIL_NOT_CONFIGURED = "Email invites aren't set up on this site yet. Share the link or text it instead.";
+
 export const createInviteSchema = z.discriminatedUnion("channel", [
   z.object({
     channel: z.literal("email"),
     eventId: z.uuid().optional(),
     recipients: z.array(z.email()).min(1).max(10),
   }),
-  z.object({ channel: z.literal("sms"), eventId: z.uuid().optional() }),
+  // A link prepared for the share menu or the texting app. It counts as sent once it is marked shared.
   z.object({ channel: z.literal("link"), eventId: z.uuid().optional() }),
 ]);
+
+export const markSharedSchema = z.object({ channel: z.enum(["sms", "link"]) });
+
+/** What preparing a link returns: everything needed to share it on the tap, with no further request. */
+export type PreparedInvite = { token: string; url: string; text: string; smsHref: string };
 
 export type CreateInvite = z.infer<typeof createInviteSchema>;
