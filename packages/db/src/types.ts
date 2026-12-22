@@ -73,6 +73,9 @@ export function hoursForTimeOfDay(windows: readonly TimeOfDay[]): number[] {
   return [...hours].sort((a, b) => a - b);
 }
 
+/** The app stores and queries kilometres, and shows miles. */
+export const KM_PER_MILE = 1.609344;
+
 export type EventSearch = {
   bbox: BBox;
   categoryIds?: string[];

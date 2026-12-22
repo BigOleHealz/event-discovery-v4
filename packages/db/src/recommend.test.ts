@@ -98,12 +98,12 @@ describe("rankRecommendations", () => {
   });
 
   it("explains each pick", () => {
-    const [pick] = rank([ev({ categoryId: "comedy", distanceKm: 0.4 })], ["comedy"]);
-    expect(pick!.reasons).toEqual(["You like comedy", "400 m away"]);
+    const [pick] = rank([ev({ categoryId: "comedy", distanceKm: 0.1 })], ["comedy"]);
+    expect(pick!.reasons).toEqual(["You like comedy", "Less than 0.1 miles away"]);
     const [went] = rank([ev({ categoryId: "comedy", distanceKm: 2.25 })], [], [
       { categoryId: "comedy", going: 2, interested: 0 },
     ]);
-    expect(went!.reasons).toEqual(["You RSVPed to 2 comedy events", "2.3 km away"]);
+    expect(went!.reasons).toEqual(["You RSVPed to 2 comedy events", "1.4 miles away"]);
   });
 
   it("respects the limit", () => {
