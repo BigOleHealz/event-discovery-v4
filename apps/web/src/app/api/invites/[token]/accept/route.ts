@@ -11,5 +11,6 @@ export async function POST(request: Request, ctx: RouteContext<"/api/invites/[to
   const body = (await request.json().catch(() => ({}))) as { rsvp?: unknown };
   const result = await acceptInvite(token, user.id, body.rsvp === true);
   if (result === "not-found") return Response.json({ error: "Invite not found" }, { status: 404 });
+  if (result === "event-closed") return Response.json({ error: "This event is no longer open" }, { status: 409 });
   return Response.json({ result });
 }
