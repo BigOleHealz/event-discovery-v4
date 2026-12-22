@@ -1,5 +1,9 @@
 import type { MapEvent } from "@event-discovery/db/types";
 
+export function formatCount(n: number): string {
+  return `${n.toLocaleString("en-US")} ${n === 1 ? "event" : "events"}`;
+}
+
 export function formatPrice(e: Pick<MapEvent, "priceMin" | "priceMax">): string | null {
   if (e.priceMin == null) return null;
   const min = Number(e.priceMin);

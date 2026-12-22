@@ -2,7 +2,7 @@
 
 import { AdvancedMarker, Pin, useMap } from "@vis.gl/react-google-maps";
 import { categoryColor } from "@event-discovery/db/categories";
-import type { MapEvent } from "@event-discovery/db/types";
+import type { EventSummary } from "@event-discovery/db/types";
 import { sharedCategory, type VenueGroup } from "@/lib/venue-groups";
 import { MarkerClusterer, type Renderer } from "@googlemaps/markerclusterer";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -60,7 +60,7 @@ export function ClusteredEventMarkers({
   groups: VenueGroup[];
   selectedId: string | null;
   selectedVenueKey: string | null;
-  onSelectEvent: (e: MapEvent) => void;
+  onSelectEvent: (e: EventSummary) => void;
   onSelectVenue: (g: VenueGroup) => void;
 }) {
   const map = useMap();

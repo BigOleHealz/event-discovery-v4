@@ -6,14 +6,16 @@ import { events, rsvps, userCategoryPrefs, venues } from "./schema";
 import {
   DEFAULT_TIME_ZONE,
   hoursForTimeOfDay,
+  MAX_SEARCH_EVENTS,
   type EventSearch,
+  type EventSearchResult,
   type MapEvent,
   type RecommendedEvent,
   type RsvpStatus,
 } from "./types";
 
-/** Events inside the visible map area, soonest first. */
-export async function findEventsInBounds(db: Database, q: EventSearch): Promise<MapEvent[]> {
+/** Events inside the visible map area, soonest first, with the true number of matches. */
+export async function findEventsInBounds(db: Database, q: EventSearch): Promise<EventSearchResult> {
   const [west, south, east, north] = q.bbox;
   const from = q.from ?? new Date();
   const filters = [
@@ -33,15 +35,30 @@ export async function findEventsInBounds(db: Database, q: EventSearch): Promise<
     );
   }
 
+  const where = and(...filters);
+  const limit = Math.min(q.limit ?? MAX_SEARCH_EVENTS, MAX_SEARCH_EVENTS);
   const rows = await db
+    .select(summaryColumns)
+    .from(events)
+    .leftJoin(venues, eq(events.venueId, venues.id))
+    .where(where)
+    // The id settles ties, so the cut-off is the same every time.
+    .orderBy(asc(events.startsAt), asc(events.id))
+    .limit(limit);
+
+  // Only a full page can be hiding more, so most searches need no second query.
+  const total = rows.length < limit ? rows.length : await db.$count(events, where);
+  return { events: rows.map(toIsoDates), total };
+}
+
+/** One event in full, or null when there is none with this id. */
+export async function getEvent(db: Database, id: string): Promise<MapEvent | null> {
+  const [row] = await db
     .select(mapEventColumns)
     .from(events)
     .leftJoin(venues, eq(events.venueId, venues.id))
-    .where(and(...filters))
-    .orderBy(asc(events.startsAt))
-    .limit(Math.min(q.limit ?? 500, 2000));
-
-  return rows.map(toMapEvent);
+    .where(eq(events.id, id));
+  return row ? toIsoDates(row) : null;
 }
 
 /** Start-hour condition for the given windows, or null when they don't narrow anything. */
@@ -57,25 +74,29 @@ function timeOfDayFilter(windows: EventSearch["timeOfDay"], timeZone: string | u
   )})`;
 }
 
-const mapEventColumns = {
+const summaryColumns = {
   id: events.id,
   title: events.title,
-  description: events.description,
   categoryId: events.categoryId,
   startsAt: events.startsAt,
   endsAt: events.endsAt,
   lat: sql<number>`ST_Y(${events.location})`,
   lng: sql<number>`ST_X(${events.location})`,
   venueName: venues.name,
+  priceMin: events.priceMin,
+  priceMax: events.priceMax,
+};
+
+const mapEventColumns = {
+  ...summaryColumns,
+  description: events.description,
   venueAddress: venues.address,
   url: events.url,
   imageUrl: events.imageUrl,
-  priceMin: events.priceMin,
-  priceMax: events.priceMax,
   currency: events.currency,
 };
 
-function toMapEvent<T extends { startsAt: Date; endsAt: Date | null }>(r: T) {
+function toIsoDates<T extends { startsAt: Date; endsAt: Date | null }>(r: T) {
   return { ...r, startsAt: r.startsAt.toISOString(), endsAt: r.endsAt?.toISOString() ?? null };
 }
 
@@ -199,11 +220,11 @@ export async function recommendEvents(db: Database, q: RecommendSearch): Promise
         ),
       ),
     )
-    .orderBy(asc(events.startsAt))
-    // Enough to rank from without loading a whole month of a dense city.
-    .limit(600);
+    .orderBy(asc(events.startsAt), asc(events.id))
+    // Rank every candidate: a lower limit would drop the latest ones however well they fit.
+    .limit(MAX_SEARCH_EVENTS);
 
-  const candidates: Candidate[] = rows.map((r) => ({ ...toMapEvent(r), distanceKm: Number(r.distanceKm) }));
+  const candidates: Candidate[] = rows.map((r) => ({ ...toIsoDates(r), distanceKm: Number(r.distanceKm) }));
   return {
     hasInterests: true,
     filterMatchesInterests: true,

@@ -1,19 +1,42 @@
 import { categoryName, categoryColor } from "@event-discovery/db/categories";
-import type { MapEvent } from "@event-discovery/db/types";
+import type { EventSummary, MapEvent } from "@event-discovery/db/types";
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { formatPrice, formatWhen } from "./event-format";
 import { RsvpButtons } from "./rsvp-buttons";
 
-/** The full description of one event, shown after clicking a pin or a list row. */
+/** Loads what the search leaves out. "For you" picks already have it. */
+function useFullEvent(event: EventSummary | MapEvent) {
+  const [full, setFull] = useState<MapEvent | null>("description" in event ? event : null);
+  const [failed, setFailed] = useState(false);
+  const missing = full === null;
+  useEffect(() => {
+    if (!missing) return;
+    const ctrl = new AbortController();
+    fetch(`/api/events/${event.id}`, { signal: ctrl.signal })
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`Event failed to load (${res.status})`);
+        setFull((await res.json()) as MapEvent);
+      })
+      .catch(() => {
+        if (!ctrl.signal.aborted) setFailed(true);
+      });
+    return () => ctrl.abort();
+  }, [event.id, missing]);
+  return { full, failed };
+}
+
+/** The full description of one event, shown after clicking a pin or a list row. Give it a `key` of the event id. */
 export function EventDetail({
   event,
   onBack,
   onRsvpChange,
 }: {
-  event: MapEvent;
+  event: EventSummary | MapEvent;
   onBack: () => void;
   onRsvpChange?: () => void;
 }) {
+  const { full, failed } = useFullEvent(event);
   const price = formatPrice(event);
   return (
     <article className="space-y-3 p-4 text-sm" aria-label={event.title} data-testid="event-detail">
@@ -35,7 +58,7 @@ export function EventDetail({
             <dt className="sr-only">Where</dt>
             <dd>
               {event.venueName}
-              {event.venueAddress ? `, ${event.venueAddress}` : ""}
+              {full?.venueAddress ? `, ${full.venueAddress}` : ""}
             </dd>
           </div>
         )}
@@ -46,12 +69,13 @@ export function EventDetail({
           </div>
         )}
       </dl>
-      {event.description && <p className="text-neutral-700 dark:text-neutral-300">{event.description}</p>}
+      {full?.description && <p className="text-neutral-700 dark:text-neutral-300">{full.description}</p>}
+      {failed && <p className="text-neutral-600 dark:text-neutral-400">Couldn&apos;t load the full description.</p>}
       <RsvpButtons key={event.id} eventId={event.id} onChange={onRsvpChange} />
       <div className="flex flex-wrap gap-2 pt-1">
-        {event.url && (
+        {full?.url && (
           <a
-            href={event.url}
+            href={full.url}
             target="_blank"
             rel="noopener noreferrer"
             className="flex min-h-11 items-center rounded border px-4 md:min-h-0 md:px-3 md:py-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-800 dark:hover:bg-neutral-800"

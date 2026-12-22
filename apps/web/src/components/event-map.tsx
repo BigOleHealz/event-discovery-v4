@@ -8,7 +8,7 @@ import {
   type MapEvent as GoogleMapEvent,
 } from "@vis.gl/react-google-maps";
 import { CATEGORIES } from "@event-discovery/db/categories";
-import type { BBox, MapEvent } from "@event-discovery/db/types";
+import type { BBox, EventSearchResult, EventSummary } from "@event-discovery/db/types";
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   bboxAround,
@@ -24,6 +24,7 @@ import { latBelow, MAP_BOTTOM_PX, NEXT_SNAP, SNAP_CLASS, snapHeights, TOP_BAR_PX
 import { groupByLocation, type VenueGroup } from "@/lib/venue-groups";
 import { ClusteredEventMarkers } from "./clustered-markers";
 import { EventDetail } from "./event-detail";
+import { formatCount } from "./event-format";
 import { EventList } from "./event-list";
 import { FiltersPanel } from "./filters-panel";
 import { FiltersScreen } from "./filters-screen";
@@ -38,8 +39,6 @@ export const DEFAULT_CENTER: Point = { lat: 39.9526, lng: -75.1652 };
 const DEFAULT_ZOOM = 13;
 /** Without a map there are no bounds, so list events this far around the centre. */
 const LIST_ONLY_RADIUS_KM = milesToKm(10);
-/** The search API returns at most this many events. */
-const MAX_EVENTS = 500;
 
 const API_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ?? "";
 const MAP_ID = process.env.NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID || "DEMO_MAP_ID";
@@ -71,7 +70,7 @@ function Discovery({
   const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
   const [center, setCenter] = useState<Center>({ point: DEFAULT_CENTER, label: "Philadelphia (default)", moveId: 0 });
   const [bounds, setBounds] = useState<BBox | null>(null);
-  const [selected, setSelected] = useState<MapEvent | null>(null);
+  const [selected, setSelected] = useState<EventSummary | null>(null);
   /** Set when a multi-event venue pin is clicked: the list then shows only that venue's events. */
   const [venueKey, setVenueKey] = useState<string | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -126,7 +125,7 @@ function Discovery({
   const queryBounds = mapEnabled
     ? bounds
     : bboxAround(center.point, filters.radiusKm ?? LIST_ONLY_RADIUS_KM);
-  const { events, loading, error } = useEvents(queryBounds, filters, center.point);
+  const { events, total, loading, error } = useEvents(queryBounds, filters, center.point);
 
   // Drop the selection if filters or panning remove it from the results. "For you" picks
   // come from their own search, so they stay selected even when off the visible map.
@@ -134,14 +133,14 @@ function Discovery({
   const detail = selectedStillVisible ? selected : null;
 
   /** "For you" picks, reported by the panel so the map can show just them. */
-  const [forYouEvents, setForYouEvents] = useState<MapEvent[]>([]);
+  const [forYouEvents, setForYouEvents] = useState<EventSummary[]>([]);
   const mapEvents = tab === "for-you" ? forYouEvents : events;
   const groups = useMemo(() => groupByLocation(mapEvents), [mapEvents]);
   const venue = venueKey ? (groups.find((g) => g.key === venueKey) ?? null) : null;
 
   /** On phones, opens the event with its pin visible above the sheet. */
   const selectEvent = useCallback(
-    (e: MapEvent) => {
+    (e: EventSummary) => {
       setSelected(e);
       if (!detail) setSnapBeforeDetail(snap);
       setSnap("half");
@@ -154,7 +153,7 @@ function Discovery({
   };
   /** A pin click opens either that single event or the venue's event list. */
   const selectEventFromPin = useCallback(
-    (e: MapEvent) => {
+    (e: EventSummary) => {
       setVenueKey(null);
       selectEvent(e);
     },
@@ -169,8 +168,7 @@ function Discovery({
     [setSnap],
   );
 
-  const count = events.length >= MAX_EVENTS ? `${MAX_EVENTS}+` : String(events.length);
-  const countLabel = `${count} ${events.length === 1 ? "event" : "events"}`;
+  const countLabel = formatCount(total);
   const picksLabel = `${forYouEvents.length} ${forYouEvents.length === 1 ? "pick" : "picks"}`;
   /** The line on the sheet's handle, all that shows when the sheet is lowered. */
   const sheetTitle = detail
@@ -292,7 +290,7 @@ function Discovery({
           className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom)]"
         >
           {detail ? (
-            <EventDetail event={detail} onBack={closeDetail} onRsvpChange={() => setRsvpVersion((v) => v + 1)} />
+            <EventDetail key={detail.id} event={detail} onBack={closeDetail} onRsvpChange={() => setRsvpVersion((v) => v + 1)} />
           ) : null}
           {/* Kept mounted behind the detail panel so "For you" state survives. */}
           <div hidden={Boolean(detail)}>
@@ -311,7 +309,7 @@ function Discovery({
                     Show all
                   </button>
                 </div>
-                <EventList events={venue.events} loading={false} error={null} selectedId={null} onSelect={selectEvent} />
+                <EventList key={venue.key} events={venue.events} total={venue.events.length} loading={false} error={null} selectedId={null} onSelect={selectEvent} />
               </>
             )}
             <div hidden={Boolean(venue) || tab !== "for-you"}>
@@ -326,7 +324,7 @@ function Discovery({
               />
             </div>
             {!venue && tab === "all" && (
-              <EventList events={events} loading={loading} error={error} selectedId={null} onSelect={selectEvent} />
+              <EventList events={events} total={total} loading={loading} error={error} selectedId={null} onSelect={selectEvent} />
             )}
           </div>
         </div>
@@ -356,9 +354,10 @@ function Discovery({
 
 /** Loads events for the current bounds and filters, cancelling any request still in flight. */
 function useEvents(bounds: BBox | null, filters: Filters, center: Point) {
-  const [result, setResult] = useState<{ key: string; events: MapEvent[]; error: string | null }>({
+  const [result, setResult] = useState<EventSearchResult & { key: string; error: string | null }>({
     key: "",
     events: [],
+    total: 0,
     error: null,
   });
   // The centre only matters to the query when a distance filter is on.
@@ -379,9 +378,9 @@ function useEvents(bounds: BBox | null, filters: Filters, center: Point) {
     fetch(`/api/events?${query}`, { signal: ctrl.signal })
       .then(async (res) => {
         if (!res.ok) throw new Error(`Event search failed (${res.status})`);
-        return ((await res.json()) as { events: MapEvent[] }).events;
+        return (await res.json()) as EventSearchResult;
       })
-      .then((events) => setResult({ key, events, error: null }))
+      .then(({ events, total }) => setResult({ key, events, total, error: null }))
       .catch((e: unknown) => {
         if (ctrl.signal.aborted) return;
         setResult((r) => ({ ...r, key, error: e instanceof Error ? e.message : String(e) }));
@@ -391,7 +390,7 @@ function useEvents(bounds: BBox | null, filters: Filters, center: Point) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
-  return { events: result.events, loading: key !== result.key, error: result.error };
+  return { events: result.events, total: result.total, loading: key !== result.key, error: result.error };
 }
 
 function MapView({
@@ -408,7 +407,7 @@ function MapView({
   groups: VenueGroup[];
   selectedId: string | null;
   selectedVenueKey: string | null;
-  onSelectEvent: (e: MapEvent) => void;
+  onSelectEvent: (e: EventSummary) => void;
   onSelectVenue: (g: VenueGroup) => void;
   center: Center;
   radiusKm: number | null;
