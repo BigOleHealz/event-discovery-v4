@@ -3,8 +3,9 @@
 import { CATEGORIES } from "@event-discovery/db/categories";
 import { useState, type ReactNode } from "react";
 import { activeFilterCount, type DatePreset, type Filters } from "@/lib/filters";
+import { PLACE_MESSAGES } from "@/lib/places";
 import { CategoryChip, Chip } from "./chip";
-import type { PlaceResult } from "./filters-panel";
+import type { SearchPlace } from "./filters-panel";
 
 const QUICK_DATES: { id: DatePreset; label: string }[] = [
   { id: "today", label: "Today" },
@@ -19,20 +20,22 @@ export function TopBar({
   onSearchPlace,
   account,
   notice,
+  onNotice,
 }: {
   filters: Filters;
   onChange: (f: Filters) => void;
   onOpenFilters: () => void;
-  /** Unset when the map isn't available. */
-  onSearchPlace?: (query: string) => Promise<PlaceResult>;
+  onSearchPlace: SearchPlace;
   account: ReactNode;
+  /** One short message, shown under the quick filters so that it never moves them. */
   notice: string | null;
+  onNotice: (message: string | null) => void;
 }) {
   const active = activeFilterCount(filters);
   return (
     <div className="pointer-events-none absolute inset-x-0 top-0 z-20 pt-[calc(0.5rem+env(safe-area-inset-top))] md:hidden">
       <div className="flex items-start gap-2 px-3">
-        <SearchField onSearchPlace={onSearchPlace} />
+        <SearchField onSearchPlace={onSearchPlace} onNotice={onNotice} />
         <div className="pointer-events-auto">{account}</div>
       </div>
       <div
@@ -82,16 +85,14 @@ export function TopBar({
   );
 }
 
-function SearchField({ onSearchPlace }: { onSearchPlace?: (q: string) => Promise<PlaceResult> }) {
+function SearchField({
+  onSearchPlace,
+  onNotice,
+}: {
+  onSearchPlace: SearchPlace;
+  onNotice: (message: string | null) => void;
+}) {
   const [query, setQuery] = useState("");
-  const [status, setStatus] = useState<"idle" | "searching" | "notfound">("idle");
-  if (!onSearchPlace) {
-    return (
-      <p className="pointer-events-auto flex h-11 min-w-0 flex-1 items-center rounded-full border bg-white px-4 font-semibold shadow-sm dark:bg-neutral-900">
-        Event Discovery
-      </p>
-    );
-  }
   return (
     <form
       role="search"
@@ -100,10 +101,10 @@ function SearchField({ onSearchPlace }: { onSearchPlace?: (q: string) => Promise
         e.preventDefault();
         const input = e.currentTarget.querySelector("input");
         if (!query.trim()) return;
-        setStatus("searching");
-        const found = await onSearchPlace(query.trim());
-        setStatus(found ? "idle" : "notfound");
-        if (found) input?.blur(); // puts the keyboard away
+        onNotice("Searching…");
+        const status = await onSearchPlace(query.trim());
+        onNotice(status === "found" ? null : PLACE_MESSAGES[status]);
+        if (status === "found") input?.blur(); // puts the keyboard away
       }}
     >
       <input
@@ -112,19 +113,12 @@ function SearchField({ onSearchPlace }: { onSearchPlace?: (q: string) => Promise
         value={query}
         onChange={(e) => {
           setQuery(e.target.value);
-          setStatus("idle");
+          onNotice(null);
         }}
         placeholder="Search a place"
         aria-label="Search a city or address"
         className="h-11 w-full rounded-full border bg-white px-4 text-base shadow-sm dark:bg-neutral-900"
       />
-      <span role="status" className="block">
-        {status !== "idle" && (
-          <span className="mt-1 inline-block rounded bg-neutral-900 px-3 py-1.5 text-sm text-white">
-            {status === "searching" ? "Searching…" : "Couldn't find that place"}
-          </span>
-        )}
-      </span>
     </form>
   );
 }

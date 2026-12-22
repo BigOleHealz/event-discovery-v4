@@ -12,9 +12,11 @@ import {
   RADIUS_OPTIONS_MILES,
   type Filters,
 } from "@/lib/filters";
+import { PLACE_MESSAGES, type PlaceSearchResult } from "@/lib/places";
 import { CategoryChip, Chip } from "./chip";
 
-export type PlaceResult = { label: string } | null;
+/** Moves the search centre to a typed place, and says how it went. */
+export type SearchPlace = (query: string) => Promise<PlaceSearchResult["status"]>;
 
 /** True on the full-screen phone version, where every group is always open. */
 const AlwaysOpen = createContext(false);
@@ -32,8 +34,7 @@ export function FiltersPanel({
   /** Describes the point the distance filter is measured from. */
   centerLabel: string;
   onUseMyLocation: () => void;
-  /** Geocodes a typed place and moves the search centre. Unset when the map isn't available. */
-  onSearchPlace?: (query: string) => Promise<PlaceResult>;
+  onSearchPlace: SearchPlace;
   /** Phone layout: groups always open, and the title and Clear button left to the surrounding screen. */
   fullScreen?: boolean;
 }) {
@@ -133,25 +134,24 @@ export function FiltersPanel({
               Use my location
             </button>
           </p>
-          {onSearchPlace && <PlaceSearch onSearchPlace={onSearchPlace} />}
+          <PlaceSearch onSearchPlace={onSearchPlace} />
         </Section>
       </div>
     </AlwaysOpen>
   );
 }
 
-function PlaceSearch({ onSearchPlace }: { onSearchPlace: (q: string) => Promise<PlaceResult> }) {
+function PlaceSearch({ onSearchPlace }: { onSearchPlace: SearchPlace }) {
   const [query, setQuery] = useState("");
-  const [status, setStatus] = useState<"idle" | "searching" | "notfound">("idle");
+  const [status, setStatus] = useState<"searching" | PlaceSearchResult["status"]>("found");
   return (
     <form
-      className="mt-2 flex gap-2"
+      className="mt-2 flex flex-wrap gap-2"
       onSubmit={async (e) => {
         e.preventDefault();
         if (!query.trim()) return;
         setStatus("searching");
-        const found = await onSearchPlace(query.trim());
-        setStatus(found ? "idle" : "notfound");
+        setStatus(await onSearchPlace(query.trim()));
       }}
     >
       <input
@@ -165,7 +165,11 @@ function PlaceSearch({ onSearchPlace }: { onSearchPlace: (q: string) => Promise<
       <button type="submit" className="min-h-11 min-w-11 rounded border px-2.5 py-1 md:min-h-0 md:min-w-0 hover:bg-neutral-100 dark:hover:bg-neutral-800 dark:hover:bg-neutral-800" disabled={status === "searching"}>
         Go
       </button>
-      {status === "notfound" && <span className="self-center text-xs text-red-600 dark:text-red-400">Not found</span>}
+      {status !== "found" && status !== "searching" && (
+        <span role="status" className="w-full text-sm text-red-600 md:text-xs dark:text-red-400">
+          {PLACE_MESSAGES[status]}
+        </span>
+      )}
     </form>
   );
 }

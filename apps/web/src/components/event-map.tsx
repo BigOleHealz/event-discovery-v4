@@ -5,7 +5,6 @@ import {
   APIProvider,
   Map,
   useMap,
-  useMapsLibrary,
   type MapEvent as GoogleMapEvent,
 } from "@vis.gl/react-google-maps";
 import { CATEGORIES } from "@event-discovery/db/categories";
@@ -20,12 +19,13 @@ import {
   type Filters,
   type Point,
 } from "@/lib/filters";
+import { searchPlace } from "@/lib/places";
 import { latBelow, MAP_BOTTOM_PX, NEXT_SNAP, SNAP_CLASS, snapHeights, TOP_BAR_PX, type Snap } from "@/lib/sheet";
 import { groupByLocation, type VenueGroup } from "@/lib/venue-groups";
 import { ClusteredEventMarkers } from "./clustered-markers";
 import { EventDetail } from "./event-detail";
 import { EventList } from "./event-list";
-import { FiltersPanel, type PlaceResult } from "./filters-panel";
+import { FiltersPanel } from "./filters-panel";
 import { FiltersScreen } from "./filters-screen";
 import { ForYou } from "./for-you";
 import { TopBar } from "./top-bar";
@@ -44,47 +44,23 @@ const MAX_EVENTS = 500;
 const API_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ?? "";
 const MAP_ID = process.env.NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID || "DEMO_MAP_ID";
 
-type Geocode = (query: string) => Promise<(PlaceResult & { point: Point }) | null>;
-
 /** `account` is the round account button shown on phones, where there is no page header. */
 export function EventMap({ account }: { account: ReactNode }) {
   if (!API_KEY) return <Discovery mapEnabled={false} account={account} />;
   return (
     <APIProvider apiKey={API_KEY}>
-      <MapDiscovery account={account} />
+      <Discovery mapEnabled account={account} />
     </APIProvider>
   );
-}
-
-/** Adds place search (Geocoding) on top of the Maps API, then renders the discovery UI. */
-function MapDiscovery({ account }: { account: ReactNode }) {
-  const geocoding = useMapsLibrary("geocoding");
-  const geocode = useMemo<Geocode | undefined>(() => {
-    if (!geocoding) return undefined;
-    const geocoder = new geocoding.Geocoder();
-    return async (query) => {
-      try {
-        const { results } = await geocoder.geocode({ address: query });
-        const top = results[0];
-        if (!top) return null;
-        return { label: top.formatted_address, point: { lat: top.geometry.location.lat(), lng: top.geometry.location.lng() } };
-      } catch {
-        return null;
-      }
-    };
-  }, [geocoding]);
-  return <Discovery mapEnabled geocode={geocode} account={account} />;
 }
 
 type Center = { point: Point; label: string; /** Bumps whenever the map should move to `point`. */ moveId: number };
 
 function Discovery({
   mapEnabled,
-  geocode,
   account,
 }: {
   mapEnabled: boolean;
-  geocode?: Geocode;
   account: ReactNode;
 }) {
   const isPhone = useIsPhone();
@@ -137,15 +113,14 @@ function Discovery({
     return () => clearTimeout(t);
   }, [notice]);
 
-  const searchPlace = useMemo(() => {
-    if (!geocode) return undefined;
-    return async (query: string): Promise<PlaceResult> => {
-      const found = await geocode(query);
-      if (!found) return null;
-      setCenter((c) => ({ point: found.point, label: found.label, moveId: c.moveId + 1 }));
-      return { label: found.label };
-    };
-  }, [geocode]);
+  const goToPlace = useCallback(async (query: string) => {
+    const result = await searchPlace(query);
+    if (result.status === "found") {
+      const { label, point } = result.place;
+      setCenter((c) => ({ point, label, moveId: c.moveId + 1 }));
+    }
+    return result.status;
+  }, []);
 
   // List-only mode has no map to report bounds, so use a box around the centre.
   const queryBounds = mapEnabled
@@ -226,7 +201,7 @@ function Discovery({
       onChange={setFilters}
       centerLabel={center.label}
       onUseMyLocation={goToMyLocation}
-      onSearchPlace={searchPlace}
+      onSearchPlace={goToPlace}
       fullScreen={fullScreen}
     />
   );
@@ -237,9 +212,10 @@ function Discovery({
         filters={filters}
         onChange={setFilters}
         onOpenFilters={() => setFiltersOpen(true)}
-        onSearchPlace={searchPlace}
+        onSearchPlace={goToPlace}
         account={account}
         notice={notice}
+        onNotice={setNotice}
       />
       <FiltersScreen
         open={filtersOpen && isPhone}

@@ -24,6 +24,7 @@ Without a Google Maps key the home page lists nearby events instead of drawing t
 | --- | --- |
 | `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` | Google Cloud console, Maps JavaScript API. Restrict it to your domains. |
 | `NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID` | Google Cloud console, Map Management. `DEMO_MAP_ID` works locally. |
+| `GOOGLE_GEOCODING_API_KEY` | Google Cloud console, Geocoding API. Server only: place search and the importer use it. Set a daily quota there as the hard spending limit. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google Cloud console, OAuth client (Web). Redirect URI: `http://localhost:3000/api/auth/callback/google` |
 
 Other commands: `pnpm test`, `pnpm typecheck`, `pnpm lint`, `pnpm build`, `pnpm worker` (lists ingestion sources), `pnpm db:generate` (after a schema change).
