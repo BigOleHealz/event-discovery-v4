@@ -1,0 +1,51 @@
+# The daily event import
+
+`.github/workflows/import.yml` runs `pnpm worker` every day at 09:17 UTC (4:17 AM in Philadelphia in winter, 5:17 AM
+in summer) and writes to the live database. GitHub sometimes starts scheduled runs late.
+
+## Secrets
+
+Set under **Settings > Secrets and variables > Actions** in the repository.
+
+| Secret | Needed? | Without it |
+| --- | --- | --- |
+| `DATABASE_URL` | Yes: Neon's **pooled** string | The run fails at once |
+| `GOOGLE_GEOCODING_API_KEY` | Yes, in practice | Events at venues without known coordinates are left out |
+| `TICKETMASTER_API_KEY` | No | The Ticketmaster source is skipped |
+| `ANTHROPIC_API_KEY` | No | Venues whose pages need Claude to read them are skipped, and unclear events go in "other" |
+
+A skipped source doesn't fail the run. After adding a key, the next run uses it.
+
+The repository and its run logs are public. Never add a `pull_request` or `pull_request_target` trigger to this
+workflow, and never print a request URL or connection string from the worker.
+
+## Run it by hand
+
+In the **Actions** tab, open **Daily event import** and choose **Run workflow**. Leave the source blank for a full
+import, or give one source id. Running it twice doesn't create duplicates.
+
+## When it fails
+
+The run fails when a source errors or returns no upcoming events. Sources that worked are still saved. The workflow
+then opens an issue called "The daily event import is failing", assigned to the repository owner, and comments on it
+for each further failure. The next full import that works closes it. To test the alert, run the workflow with a
+source id that doesn't exist.
+
+The table at the end of the "Import events" step shows each source. "venues with 0" names single venues that gave
+nothing; that alone doesn't fail the run.
+
+## Switch off one source
+
+```sql
+update sources set enabled = false where id = 'free-library';
+```
+
+## Geocoding limit
+
+Google Cloud allows 300 lookups a day, shared with the website's place search. Each run stops after 200
+(`GEOCODE_MAX_PER_RUN`), and events at venues not placed yet wait for the next run. Each venue is looked up only once.
+
+## If it stops running
+
+GitHub switches off schedules in public repositories after 60 days without repository activity. To turn it back on,
+open the workflow in the **Actions** tab and choose **Enable workflow**.

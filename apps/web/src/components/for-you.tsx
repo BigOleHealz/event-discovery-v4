@@ -3,7 +3,8 @@
 import { CATEGORIES, categoryColor, categoryName } from "@event-discovery/db/categories";
 import type { MapEvent, RecommendedEvent } from "@event-discovery/db/types";
 import { useEffect, useState } from "react";
-import { buildRecommendationQuery, DATE_PRESETS, type Filters, type Point } from "@/lib/filters";
+import { buildRecommendationQuery, DATE_PRESETS, formatMiles, type Filters, type Point } from "@/lib/filters";
+import { CategoryChip } from "./chip";
 import { formatPrice, formatWhen } from "./event-format";
 
 type Signals = { picked: string[]; rsvps: { categoryId: string; going: number; interested: number }[] };
@@ -120,7 +121,7 @@ export function ForYou({
         <div className="flex items-center justify-between">
           <h2 className="font-semibold">Your interests</h2>
           {recs.hasInterests && (
-            <button type="button" className="text-xs underline" onClick={() => setEditing((e) => !e)}>
+            <button type="button" className="min-h-11 px-2 text-sm underline max-md:-my-2 md:min-h-0 md:px-0 md:text-xs" onClick={() => setEditing((e) => !e)}>
               {editing ? "Done" : "Edit"}
             </button>
           )}
@@ -131,21 +132,16 @@ export function ForYou({
           </p>
         )}
         {showPicker ? (
-          <div className="mt-2 flex flex-wrap gap-1.5" aria-busy={saving}>
+          <div className="mt-2 flex flex-wrap gap-2 md:gap-1.5" aria-busy={saving}>
             {CATEGORIES.map((c) => {
               const on = signals.picked.includes(c.id);
               return (
-                <button
+                <CategoryChip
                   key={c.id}
-                  type="button"
-                  aria-pressed={on}
+                  category={c}
+                  on={on}
                   onClick={() => savePicked(on ? signals.picked.filter((x) => x !== c.id) : [...signals.picked, c.id])}
-                  className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs ${on ? "border-transparent text-white" : "bg-white text-neutral-800 hover:bg-neutral-50 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:bg-neutral-800"}`}
-                  style={on ? { background: c.color } : undefined}
-                >
-                  {!on && <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: c.color }} />}
-                  {c.name}
-                </button>
+                />
               );
             })}
           </div>
@@ -167,8 +163,8 @@ export function ForYou({
             {!recs.filterMatchesInterests
               ? "None of the categories in your filter are among your interests. Clear the category filter or add an interest."
               : recs.events.length
-                ? `Top ${recs.events.length} within ${radiusKm} km, ${windowLabel(filters)}`
-                : `Nothing matches your interests and filters within ${radiusKm} km, ${windowLabel(filters)}. Try widening the filters or adding interests.`}
+                ? `Top ${recs.events.length} within ${formatMiles(radiusKm)}, ${windowLabel(filters)}`
+                : `Nothing matches your interests and filters within ${formatMiles(radiusKm)}, ${windowLabel(filters)}. Try widening the filters or adding interests.`}
           </p>
           <ol className="divide-y border-t">
             {recs.events.map((e) => {

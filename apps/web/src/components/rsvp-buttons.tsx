@@ -47,7 +47,7 @@ export function RsvpButtons({ eventId, onChange }: { eventId: string; onChange?:
         aria-pressed={on}
         disabled={state.saving}
         onClick={() => set(on ? null : value)}
-        className={`rounded border px-3 py-1.5 ${on ? "border-emerald-700 bg-emerald-700 text-white dark:border-emerald-500 dark:bg-emerald-600" : "hover:bg-neutral-100 dark:hover:bg-neutral-800"}`}
+        className={`min-h-11 rounded border px-4 md:min-h-0 md:px-3 md:py-1.5 ${on ? "border-emerald-700 bg-emerald-700 text-white dark:border-emerald-500 dark:bg-emerald-600" : "hover:bg-neutral-100 dark:hover:bg-neutral-800"}`}
       >
         {on ? `✓ ${label}` : label}
       </button>

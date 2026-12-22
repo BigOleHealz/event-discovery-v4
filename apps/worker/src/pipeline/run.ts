@@ -19,12 +19,14 @@ export type SourceReport = {
   updated: number;
   merged: number;
   llmCategorized: number;
+  /** Venues or feeds in this source that gave no events. */
+  emptyVenues: string[];
   ms: number;
 };
 
 export type RunOptions = {
   db: Database | null;
-  ctx: AdapterContext;
+  ctx: Omit<AdapterContext, "reportVenue">;
   resolveVenue: VenueResolver | null;
   dryRun: boolean;
 };
@@ -34,10 +36,16 @@ export async function runSource(adapter: SourceAdapter, source: SourceRow, opts:
   const started = Date.now();
   const report: SourceReport = {
     sourceId: source.id, status: "ok", fetched: 0, invalid: 0, outOfWindow: 0, noLocation: 0,
-    inserted: 0, updated: 0, merged: 0, llmCategorized: 0, ms: 0,
+    inserted: 0, updated: 0, merged: 0, llmCategorized: 0, emptyVenues: [], ms: 0,
   };
   const log = (m: string) => opts.ctx.log(`[${source.id}] ${m}`);
-  const ctx = { ...opts.ctx, log };
+  const ctx: AdapterContext = {
+    ...opts.ctx,
+    log,
+    reportVenue: (name, count) => {
+      if (count === 0) report.emptyVenues.push(name);
+    },
+  };
 
   try {
     const batch: NormalizedEvent[] = [];

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Database, eq, inArray, schema, sql } from "@event-discovery/db";
 import type { CategoryId } from "@event-discovery/db/categories";
 import type { NormalizedEvent } from "@event-discovery/db/types";
-import type { Geocoder } from "../src/pipeline/geocode";
+import { type Geocoder, limitGeocoder } from "../src/pipeline/geocode";
 import { createVenueResolver, regeocodeVenues, upsertEvent } from "../src/pipeline/store";
 
 /** Needs the PostGIS database with migrations and seed applied (CI does both). */
@@ -45,6 +45,13 @@ describe.skipIf(!process.env.DATABASE_URL)("store (database)", () => {
     if (touched.size) await db.delete(schema.events).where(inArray(schema.events.id, [...touched]));
     await db.delete(schema.venues).where(inArray(schema.venues.name, venueNames));
     await db.$client.end();
+  });
+
+  it("leaves a venue for the next run when the lookup limit is reached", async () => {
+    const venue = { name: `Queued ${tag} Hall`, address: "1 Test St" };
+    venueNames.push(venue.name);
+    expect(await createVenueResolver(db, limitGeocoder(geocode, 0).geocode, log)(venue)).toBeNull();
+    expect(await createVenueResolver(db, limitGeocoder(geocode, 1).geocode, log)(venue)).toMatchObject({ lat: 39.95, lng: -75.17 });
   });
 
   it("merges the same show from two sources and lets the higher-priority source own the fields", async () => {

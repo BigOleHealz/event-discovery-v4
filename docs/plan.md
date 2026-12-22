@@ -36,7 +36,7 @@ One TypeScript codebase, one Postgres database with PostGIS for “events within
 | Sign-in | Auth.js with the Google provider | “Sign in with Google” (works for any Google account, Gmail included) |
 | Map | Google Maps JavaScript API, Advanced Markers + marker clustering | You asked for it; clustering keeps dense areas readable |
 | Geocoding | Google Geocoding API | Turns scraped venue addresses into coordinates |
-| Ingestion worker | Separate Node worker on a Render cron job, writing to the same database | Vercel functions have tight time and size limits that headless browsers blow through |
+| Ingestion worker | Separate Node worker on a daily GitHub Actions schedule, writing to the same database | Vercel functions have tight time and size limits that headless browsers blow through |
 | Page extraction | Official APIs, then schema.org JSON-LD, then Playwright + Stagehand LLM extract | Cheapest and most stable source first |
 | Email | Resend | Simple API, free tier, good deliverability |
 | SMS | Phone share sheet in v1, Twilio later | See Risks: app-sent SMS needs carrier registration |
@@ -64,7 +64,7 @@ Use official APIs as the backbone and scrape only to fill gaps. Scraping is the 
 Four steps to v1. Step 1 must land first because it fixes the database schema and event shape everyone else builds on; after that, steps 2, 3 and 4 run in parallel as separate workstreams.
 
 1. **Foundation.** Create the repo, Next.js app, Docker Compose for local Postgres + PostGIS, the schema (users, events, venues, categories, invites, RSVPs), Google sign-in, and a map page that centres on your location and shows seeded fake events. Done when it runs locally and on a Vercel preview.
-2. **Event ingestion.** Build the worker: Ticketmaster first, then a JSON-LD crawler for a starter list of local venues, then Stagehand for the few pages that need it. Includes geocoding, categorising, dedupe and a Render cron schedule. Done when real events for your city refresh daily without manual steps.
+2. **Event ingestion.** Build the worker: Ticketmaster first, then a JSON-LD crawler for a starter list of local venues, then Stagehand for the few pages that need it. Includes geocoding, categorising, dedupe and a daily GitHub Actions schedule. Done when real events for your city refresh daily without manual steps.
 3. **Discovery UI.** Colour-coded clustered pins, category / date / time / distance filters, the event detail panel, and an “I’m going” button. Done when you can find something to do this weekend from your phone.
 4. **Invites and tracking.** Invite to the app or to an event by email (Resend) or by text (phone share sheet with a tracked link), accept flow, and a stats page: invites sent, accepted, and people brought per event. Done when a friend can accept from a text and show up in your counts.
 
@@ -94,8 +94,7 @@ Step 1 can start as soon as the first two items are settled; the rest can arrive
 - [ ] **Google Cloud project** with billing on: Maps JavaScript API, Geocoding API, and an OAuth client for sign-in. Set a budget alert.
 - [ ] **Ticketmaster developer key** (free).
 - [ ] **Vercel account**, linked to the repo.
-- [ ] **Neon database** (through the Vercel Marketplace) or confirm Render Postgres instead.
-- [ ] **Render account** for the ingestion cron job (already connected here).
+- [ ] **Neon database** (chosen Dec 22, 2026).
 - [ ] **Resend account** and a domain you own for sending invite email.
 - [ ] **Anthropic API key** for the worker’s categorising and Stagehand extraction.
 - [ ] **Eventbrite:** decide whether to scrape it at all, given its terms (my recommendation: skip it for v1).
@@ -110,7 +109,7 @@ Step 1 can start as soon as the first two items are settled; the rest can arrive
 | Spotify access | Concert recommendations may only work for you and a few friends | Since Feb 2026, new [Development Mode apps need Premium and allow 5 users](https://developer.spotify.com/blog/2026-02-06-update-on-developer-access-and-platform-security); [extended access](https://developer.spotify.com/blog/2025-04-15-updating-the-criteria-for-web-api-extended-access) is limited to established, large-scale apps. Top artists and followed artists are [still available](https://developer.spotify.com/documentation/web-api/tutorials/february-2026-migration-guide). Fine for personal use; a blocker for a public launch. |
 | App-sent SMS | US carriers block unregistered texts | Twilio requires [A2P 10DLC registration](https://www.twilio.com/docs/messaging/compliance/a2p-10dlc), which takes time. v1 opens your phone’s own messaging app with the tracked link prefilled, so no registration and texts come from your number. |
 | Google Maps costs | Surprise bill if traffic grows | Budget alert, cache geocodes per venue, cluster markers, query only the visible map area |
-| Vercel limits | Headless browsers don’t fit serverless function limits | Ingestion runs on Render, never on Vercel |
+| Vercel limits | Headless browsers don’t fit serverless function limits | Ingestion runs on GitHub Actions, never on Vercel |
 | Thin coverage | Map looks empty outside big cities | Start with one city and measure events per week before adding sources |
 
 ## Sources

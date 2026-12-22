@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activeFilterCount, bboxAround, buildEventQuery, buildRecommendationQuery, dateRange, DEFAULT_FILTERS, type Filters } from "./filters";
+import { activeFilterCount, bboxAround, buildEventQuery, buildRecommendationQuery, dateRange, DEFAULT_FILTERS, type Filters, formatMiles, milesToKm } from "./filters";
 
 const f = (over: Partial<Filters>): Filters => ({ ...DEFAULT_FILTERS, ...over });
 // Saturday 19 Dec 2026, 2:30pm local.
@@ -95,5 +95,17 @@ describe("helpers", () => {
     const [w, s, e, n] = bboxAround({ lat: 40, lng: -75 }, 10);
     expect(n - s).toBeCloseTo(2 * (10 / 111.32), 5);
     expect(e - w).toBeGreaterThan(n - s);
+  });
+});
+
+describe("miles", () => {
+  it("round-trips the distance options for display", () => {
+    expect([1, 3, 5, 10, 25].map((m) => formatMiles(milesToKm(m)))).toEqual([
+      "1 mile",
+      "3 miles",
+      "5 miles",
+      "10 miles",
+      "25 miles",
+    ]);
   });
 });

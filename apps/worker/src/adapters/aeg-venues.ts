@@ -25,6 +25,7 @@ export function aegVenuesAdapter(sourceId: string, defaults: AegVenue[]): Source
           feed = await ctx.http.json<AegFeed>(venue.feedUrl, { signal: ctx.signal, respectRobots: true });
         } catch (err) {
           failures++;
+          ctx.reportVenue(venue.name, 0);
           ctx.log(`${venue.name}: ${(err as Error).message}`);
           continue;
         }
@@ -36,6 +37,7 @@ export function aegVenuesAdapter(sourceId: string, defaults: AegVenue[]): Source
           yield e;
         }
         ctx.log(`${venue.name}: ${count} events`);
+        ctx.reportVenue(venue.name, count);
       }
       if (failures === venues.length && venues.length > 0) throw new Error("every venue feed failed to load");
     },

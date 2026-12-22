@@ -2,12 +2,12 @@ import { createDb, eq, schema } from "@event-discovery/db";
 import { parseArgs } from "node:util";
 import { ADAPTERS, closeAdapters, useHttpForRenderer } from "./adapters";
 import { createHttpClient } from "./lib/http";
-import { googleGeocoder } from "./pipeline/geocode";
+import { googleGeocoder, limitGeocoder } from "./pipeline/geocode";
 import { runSource, type SourceReport } from "./pipeline/run";
 import { createVenueResolver, regeocodeVenues } from "./pipeline/store";
 
 /**
- * Ingestion entry point, run on a schedule (Render cron job), never on Vercel.
+ * Ingestion entry point, run on a schedule (.github/workflows/import.yml), never on Vercel.
  *
  *   pnpm worker                      every enabled source with an adapter
  *   pnpm worker --source ticketmaster
@@ -15,8 +15,8 @@ import { createVenueResolver, regeocodeVenues } from "./pipeline/store";
  *   pnpm worker --days 30            how far ahead to ingest (default 90)
  *   pnpm worker --regeocode-venues   re-geocode every venue with an address and move those that are off
  *
- * Exits non-zero when a source fails or returns nothing, so the cron job's
- * failure alert doubles as the "source went quiet" health check.
+ * Exits non-zero when a source fails or returns nothing, or when there is nothing to
+ * run, so the workflow's failure alert doubles as the "source went quiet" health check.
  */
 const { values: args } = parseArgs({
   options: {
@@ -39,6 +39,9 @@ const controller = new AbortController();
 process.once("SIGTERM", () => controller.abort(new Error("SIGTERM")));
 process.once("SIGINT", () => controller.abort(new Error("SIGINT")));
 
+/** Google Cloud allows 300 lookups a day, shared with the website's place search. Leave it some. */
+const MAX_GEOCODES = Number(process.env.GEOCODE_MAX_PER_RUN || 200);
+
 const log = (m: string) => console.log(m);
 const geocoder = googleGeocoder(http);
 if (!geocoder) log("GOOGLE_GEOCODING_API_KEY is not set: events at venues without coordinates will be skipped.");
@@ -58,7 +61,10 @@ if (args.source?.length && selected.length !== args.source.length) {
   log(`Unknown, disabled or adapter-less source(s): ${missing.join(", ")}`);
 }
 
-const resolveVenue = createVenueResolver(db, geocoder, log);
+if (!selected.length) log("No source to import. Is the sources table filled (pnpm db:seed)?");
+
+const limited = geocoder && limitGeocoder(geocoder, MAX_GEOCODES);
+const resolveVenue = createVenueResolver(db, limited?.geocode, log);
 const reports: SourceReport[] = [];
 for (const source of selected) {
   log(`→ ${source.id}`);
@@ -84,11 +90,18 @@ console.table(
     "no location": r.noLocation,
     invalid: r.invalid,
     "llm cat.": r.llmCategorized,
+    "venues with 0": r.emptyVenues.join(", "),
     seconds: Math.round(r.ms / 100) / 10,
     note: r.message ?? "",
   })),
 );
 
+const stopped = limited?.stopped();
+if (limited) log(`Geocoding: ${limited.used()} lookups.`);
+if (stopped) log(`Geocoding stopped early: ${stopped.message}. Events at venues not placed yet wait for the next run.`);
+
 await closeAdapters();
 await db.$client.end();
-process.exitCode = reports.some((r) => r.status === "error" || r.status === "empty") ? 1 : 0;
+// A used-up lookup limit sorts itself out tomorrow; a refused key doesn't.
+const failed = !selected.length || stopped?.reason === "refused" || reports.some((r) => r.status === "error" || r.status === "empty");
+process.exitCode = failed ? 1 : 0;
