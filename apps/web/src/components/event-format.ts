@@ -1,7 +1,14 @@
-import { DEFAULT_TIME_ZONE, type MapEvent } from "@event-discovery/db/types";
+import { DEFAULT_TIME_ZONE, type EventDetails, type MapEvent } from "@event-discovery/db/types";
 
 export function formatCount(n: number): string {
   return `${n.toLocaleString("en-US")} ${n === 1 ? "event" : "events"}`;
+}
+
+export const SITE_TITLE = "Event Discovery";
+
+/** An event's name as shown in the browser tab and link previews. */
+export function eventTitle(e: { title: string; status?: EventDetails["status"] }): string {
+  return e.status && e.status !== "scheduled" ? `${e.title} (${e.status})` : e.title;
 }
 
 export function formatPrice(e: Pick<MapEvent, "priceMin" | "priceMax">): string | null {
