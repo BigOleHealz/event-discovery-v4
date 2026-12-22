@@ -374,7 +374,8 @@ function Discovery({
           {detail ? (
             <EventDetail
               key={detail.id}
-              event={detail} loadFailed={failedId === detail.id && detail.description === undefined}
+              event={detail}
+              loadFailed={failedId === detail.id && detail.description === undefined}
               onBack={leaveEventPath}
               onRsvpChange={() => setRsvpVersion((v) => v + 1)}
             />

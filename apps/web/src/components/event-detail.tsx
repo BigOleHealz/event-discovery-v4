@@ -32,7 +32,8 @@ export function EventDetail({
 }) {
   const rsvp = useRsvp(event.id, onRsvpChange);
   const price = formatPrice(event);
-  const place = formatPlace(event);
+  const venue = { ...event, venueAddress: event.venueAddress ?? null };
+  const place = formatPlace(venue);
   const state = inviteEventState(
     {
       status: event.status ?? "scheduled",
@@ -90,7 +91,7 @@ export function EventDetail({
             <dd>
               {place && <span className="block break-words">{place}</span>}
               <a
-                href={directionsHref(event)}
+                href={directionsHref(venue)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex min-h-11 items-center underline md:min-h-0"
