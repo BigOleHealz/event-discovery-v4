@@ -1,7 +1,17 @@
 import { eq, getRsvp, inArray, schema, toPoint } from "@event-discovery/db";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { getDb } from "./db";
-import { acceptInvite, getInviteByToken, getInviteStats, markOpened, markShared, prepareInvite } from "./invites";
+import {
+  acceptInvite,
+  createEmailInvites,
+  deleteInvite,
+  getInviteByToken,
+  getInviteStats,
+  markOpened,
+  markShared,
+  prepareInvite,
+} from "./invites";
+import { EMAILS_PER_PERSON, EMAILS_PER_SITE } from "./invite-links";
 
 const { events, invites, user } = schema;
 
@@ -116,6 +126,36 @@ describe.skipIf(!process.env.DATABASE_URL)("invites", () => {
     expect((await getInviteByToken(token))?.event).toMatchObject({ title: event.title, status: "unlisted" });
     expect(await getInviteStats(sam)).toMatchObject({ accepted: 1, broughtTotal: 1 });
     expect(await acceptInvite(token, ben, true)).toBe("event-closed");
+  });
+
+  const addresses = (n: number) => Array.from({ length: n }, (_, i) => `friend${i}@example.test`);
+  const email = (inviterId: string, n: number) => createEmailInvites({ inviterId, event, recipients: addresses(n) });
+
+  it("stops one person at the daily email limit, all or nothing", async () => {
+    await shared(); // links don't count
+    const first = await email(sam, EMAILS_PER_PERSON - 1);
+    expect(first.invites).toHaveLength(EMAILS_PER_PERSON - 1);
+    expect((await email(sam, 2)).limit).toContain("1 more friend");
+    expect((await email(ana, 2)).invites).toHaveLength(2);
+    await deleteInvite(first.invites![0].id); // a failed send gives its place back
+    expect((await email(sam, 2)).invites).toHaveLength(2);
+    expect((await email(sam, 1)).limit).toContain("which is the limit");
+    const yesterday = new Date(Date.now() - 25 * 3_600_000);
+    await getDb().update(invites).set({ createdAt: yesterday }).where(eq(invites.inviterId, sam));
+    expect((await email(sam, 1)).invites).toHaveLength(1);
+  });
+
+  it("doesn't let two requests at once pass the limit together", async () => {
+    const n = EMAILS_PER_PERSON / 2 + 1;
+    const both = await Promise.all([email(sam, n), email(sam, n)]);
+    expect(both.filter((r) => r.limit)).toHaveLength(1);
+  });
+
+  it("stops everyone at the site's daily email limit", async () => {
+    await getDb()
+      .insert(invites)
+      .values(addresses(EMAILS_PER_SITE).map((recipient, i) => ({ token: `${run}-${i}`, inviterId: ben, channel: "email" as const, recipient })));
+    expect((await email(sam, 1)).limit).toContain("today");
   });
 
   it("doesn't reuse a deleted event's link to invite someone to the app", async () => {
