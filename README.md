@@ -34,10 +34,10 @@ Other commands: `pnpm test`, `pnpm typecheck`, `pnpm lint`, `pnpm build`, `pnpm 
 | Path | What |
 | --- | --- |
 | `apps/web` | Next.js app: map, API routes (`/api/events`, `/api/auth/*`), Google sign-in via Better Auth |
-| `apps/worker` | Scheduled ingestion worker (runs on Render, not Vercel) |
+| `apps/worker` | Scheduled ingestion worker (runs on GitHub Actions, not Vercel) |
 | `packages/db` | Drizzle schema, migrations, seed data, shared types and queries |
 
 ## Deploy
 
 - **Web:** Vercel project with root directory `apps/web`. Set the `.env` variables there, with `DATABASE_URL` pointing at Neon (pooled URL plus `DATABASE_PREPARE=false`) and `BETTER_AUTH_URL` set to the site URL. Add the production redirect URI to the Google OAuth client.
-- **Worker:** Render cron job running `pnpm install && pnpm worker`, same `DATABASE_URL`.
+- **Worker:** a daily GitHub Actions workflow that installs Chromium and runs `pnpm worker`, with `DATABASE_URL` and the API keys as repository secrets. Being set up in [#35](https://github.com/BigOleHealz/event-discovery-v4/issues/35), which also removes the unused `render.yaml`.
