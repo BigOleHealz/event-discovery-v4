@@ -1,71 +1,137 @@
-import { categoryName, categoryColor } from "@event-discovery/db/categories";
-import type { MapEvent } from "@event-discovery/db/types";
-import Link from "next/link";
-import { formatPrice, formatWhen } from "./event-format";
-import { RsvpButtons } from "./rsvp-buttons";
+"use client";
 
-/** The full description of one event, shown after clicking a pin or a list row. */
+import { categoryName, categoryColor } from "@event-discovery/db/categories";
+import type { EventDetails, MapEvent, RsvpStatus } from "@event-discovery/db/types";
+import Link from "next/link";
+import { CLOSED_EVENT_NOTICE, formatPlace, inviteEventState } from "@/lib/invite-event";
+import { directionsHref, formatPrice, formatWhen } from "./event-format";
+import { useRsvp } from "./use-rsvp";
+
+const ON = "border-emerald-700 bg-emerald-700 text-white dark:border-emerald-500 dark:bg-emerald-600";
+const OFF = "hover:bg-neutral-100 dark:hover:bg-neutral-800";
+const SMALL = "flex min-h-11 items-center rounded-full border px-4 md:min-h-0 md:rounded md:px-3 md:py-1.5";
+const MAIN =
+  "flex min-h-12 flex-1 items-center justify-center rounded-xl border px-3 text-base font-semibold md:min-h-0 md:flex-none md:rounded md:py-1.5 md:text-sm md:font-normal";
+
+/**
+ * The full description of one event. On phones the main actions stay at the bottom of the sheet.
+ * Render with `key={event.id}`. List events have no status, because lists only hold scheduled ones.
+ */
 export function EventDetail({
   event,
   onBack,
   onRsvpChange,
 }: {
-  event: MapEvent;
+  event: MapEvent & Partial<Pick<EventDetails, "status">>;
   onBack: () => void;
   onRsvpChange?: () => void;
 }) {
+  const rsvp = useRsvp(event.id, onRsvpChange);
   const price = formatPrice(event);
-  return (
-    <article className="space-y-3 p-4 text-sm" aria-label={event.title} data-testid="event-detail">
-      <button type="button" onClick={onBack} className="min-h-11 text-sm text-neutral-600 underline max-md:-my-2 md:min-h-0 md:text-xs dark:text-neutral-400">
-        ← Back to results
+  const place = formatPlace(event);
+  const state = inviteEventState(
+    {
+      status: event.status ?? "scheduled",
+      startsAt: new Date(event.startsAt),
+      endsAt: event.endsAt ? new Date(event.endsAt) : null,
+    },
+    new Date(),
+  );
+  const open = state === "open";
+
+  const rsvpButton = (value: RsvpStatus, label: string, shape: string) => {
+    const on = rsvp.status === value;
+    return (
+      <button
+        type="button"
+        aria-pressed={on}
+        disabled={rsvp.disabled}
+        onClick={() => rsvp.toggle(value)}
+        className={`${shape} ${on ? ON : OFF}`}
+      >
+        {on ? `✓ ${label}` : label}
       </button>
-      <p className="flex items-center gap-2 text-xs text-neutral-600 dark:text-neutral-400">
-        <span className="inline-block h-3 w-3 rounded-full" style={{ background: categoryColor(event.categoryId) }} />
-        {categoryName(event.categoryId)}
-      </p>
-      <h2 className="text-lg font-semibold leading-snug">{event.title}</h2>
-      <dl className="space-y-1">
-        <div>
-          <dt className="sr-only">When</dt>
-          <dd>{formatWhen(event.startsAt)}</dd>
-        </div>
-        {event.venueName && (
+    );
+  };
+
+  return (
+    <article className="flex min-h-full flex-col text-sm" aria-label={event.title} data-testid="event-detail">
+      <div className="space-y-3 px-4 pb-4 md:pt-4 md:pb-3">
+        <button
+          type="button"
+          onClick={onBack}
+          className="text-xs text-neutral-600 underline max-md:hidden dark:text-neutral-400"
+        >
+          ← Back to results
+        </button>
+        {!open && (
+          <p className="rounded-xl bg-amber-100 p-3 font-medium text-amber-950 md:rounded dark:bg-amber-950 dark:text-amber-100">
+            {CLOSED_EVENT_NOTICE[state]}
+          </p>
+        )}
+        <p className="flex items-center gap-2 text-neutral-600 md:text-xs dark:text-neutral-400">
+          <span className="inline-block h-3 w-3 rounded-full" style={{ background: categoryColor(event.categoryId) }} />
+          {categoryName(event.categoryId)}
+        </p>
+        <h2 className="text-xl font-semibold leading-snug break-words md:text-lg">{event.title}</h2>
+        <dl className="space-y-1 text-base md:text-sm">
+          <div>
+            <dt className="sr-only">When</dt>
+            <dd className={`font-semibold md:font-normal ${state === "cancelled" ? "line-through" : ""}`}>
+              {formatWhen(event.startsAt)}
+            </dd>
+          </div>
           <div>
             <dt className="sr-only">Where</dt>
             <dd>
-              {event.venueName}
-              {event.venueAddress ? `, ${event.venueAddress}` : ""}
+              {place && <span className="block break-words">{place}</span>}
+              <a
+                href={directionsHref(event)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-11 items-center underline md:min-h-0"
+              >
+                Directions
+              </a>
             </dd>
           </div>
+          {price && (
+            <div>
+              <dt className="sr-only">Price</dt>
+              <dd>{price}</dd>
+            </div>
+          )}
+        </dl>
+        {event.description && (
+          <p className="break-words text-neutral-700 dark:text-neutral-300">{event.description}</p>
         )}
-        {price && (
-          <div>
-            <dt className="sr-only">Price</dt>
-            <dd>{price}</dd>
-          </div>
-        )}
-      </dl>
-      {event.description && <p className="text-neutral-700 dark:text-neutral-300">{event.description}</p>}
-      <RsvpButtons key={event.id} eventId={event.id} onChange={onRsvpChange} />
-      <div className="flex flex-wrap gap-2 pt-1">
-        {event.url && (
-          <a
-            href={event.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex min-h-11 items-center rounded border px-4 md:min-h-0 md:px-3 md:py-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-800 dark:hover:bg-neutral-800"
-          >
-            Event page
-          </a>
-        )}
-        <Link
-          href={`/invite?eventId=${encodeURIComponent(event.id)}`}
-          className="flex min-h-11 items-center rounded bg-neutral-900 px-4 md:min-h-0 md:px-3 md:py-1.5 text-white hover:bg-neutral-700 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-neutral-300"
-        >
-          Invite friends
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          {open && rsvpButton("interested", "Interested", SMALL)}
+          {event.url && (
+            <a href={event.url} target="_blank" rel="noopener noreferrer" className={`${SMALL} ${OFF}`}>
+              Event page
+            </a>
+          )}
+        </div>
       </div>
+      {open && (
+        <div className="sticky bottom-0 mt-auto border-t bg-white px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:static md:mt-0 md:border-0 md:pt-0 dark:bg-neutral-900">
+          {rsvp.error && (
+            <p role="alert" className="mb-2 text-red-600 dark:text-red-400">
+              {rsvp.error}
+            </p>
+          )}
+          <div className="flex gap-3 md:gap-2">
+            {rsvpButton("going", "I'm going", MAIN)}
+            <Link
+              href={`/invite?eventId=${encodeURIComponent(event.id)}`}
+              className={`${MAIN} border-transparent bg-neutral-900 text-white hover:bg-neutral-700 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-neutral-300`}
+            >
+              Invite friends
+            </Link>
+          </div>
+        </div>
+      )}
     </article>
   );
 }

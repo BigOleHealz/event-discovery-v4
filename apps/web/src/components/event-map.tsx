@@ -8,8 +8,9 @@ import {
   type MapEvent as GoogleMapEvent,
 } from "@vis.gl/react-google-maps";
 import { CATEGORIES } from "@event-discovery/db/categories";
-import type { BBox, MapEvent } from "@event-discovery/db/types";
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
+import type { BBox, EventDetails, MapEvent } from "@event-discovery/db/types";
+import { usePathname } from "next/navigation";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import {
   bboxAround,
   buildEventQuery,
@@ -19,6 +20,7 @@ import {
   type Filters,
   type Point,
 } from "@/lib/filters";
+import { eventIdFromPath, leaveEventPath, showEventPath } from "@/lib/event-path";
 import { searchPlace } from "@/lib/places";
 import { latBelow, MAP_BOTTOM_PX, NEXT_SNAP, SNAP_CLASS, snapHeights, TOP_BAR_PX, type Snap } from "@/lib/sheet";
 import { groupByLocation, type VenueGroup } from "@/lib/venue-groups";
@@ -45,11 +47,11 @@ const API_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ?? "";
 const MAP_ID = process.env.NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID || "DEMO_MAP_ID";
 
 /** `account` is the round account button shown on phones, where there is no page header. */
-export function EventMap({ account }: { account: ReactNode }) {
-  if (!API_KEY) return <Discovery mapEnabled={false} account={account} />;
+export function EventMap(props: { account: ReactNode; /** Opened first, on an event's own page. */ initialEvent?: EventDetails }) {
+  if (!API_KEY) return <Discovery mapEnabled={false} {...props} />;
   return (
     <APIProvider apiKey={API_KEY}>
-      <Discovery mapEnabled account={account} />
+      <Discovery mapEnabled {...props} />
     </APIProvider>
   );
 }
@@ -59,19 +61,43 @@ type Center = { point: Point; label: string; /** Bumps whenever the map should m
 function Discovery({
   mapEnabled,
   account,
+  initialEvent,
 }: {
   mapEnabled: boolean;
   account: ReactNode;
+  initialEvent?: EventDetails;
 }) {
   const isPhone = useIsPhone();
   const { snap, setSnap, sheetRef, scrollRef, headerProps } = useSheet(isPhone);
-  /** Where the sheet was before an event opened, to go back to. */
-  const [snapBeforeDetail, setSnapBeforeDetail] = useState<Snap>("half");
   const [notice, setNotice] = useState<string | null>(null);
   const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
   const [center, setCenter] = useState<Center>({ point: DEFAULT_CENTER, label: "Philadelphia (default)", moveId: 0 });
   const [bounds, setBounds] = useState<BBox | null>(null);
-  const [selected, setSelected] = useState<MapEvent | null>(null);
+  /** The list's area while an event is open, so the list is unchanged on the way back. */
+  const [heldBounds, setHeldBounds] = useState<BBox | null>(null);
+
+  // The address decides which event is open, so Back, Forward and shared links all work.
+  // Next keeps this page mounted but hidden behind others: ignore their addresses.
+  const pathname = usePathname();
+  const [eventId, setEventId] = useState(initialEvent?.id ?? null);
+  /** Where the sheet was before an event opened, to go back to. */
+  const [snapBeforeEvent, setSnapBeforeEvent] = useState<Snap>("half");
+  const pathEventId = pathname === "/" ? null : (eventIdFromPath(pathname) ?? eventId);
+  if (pathEventId !== eventId) {
+    setEventId(pathEventId);
+    if (pathEventId && !eventId) {
+      setSnapBeforeEvent(snap);
+      setHeldBounds(bounds);
+      // Leaves the event's pin visible above the sheet.
+      setSnap("half");
+    } else if (!pathEventId) {
+      setSnap(snapBeforeEvent);
+    }
+  }
+  /** Events that have been opened, since they may not be in the current results. */
+  const [opened, setOpened] = useState<Record<string, MapEvent | EventDetails>>(
+    initialEvent ? { [initialEvent.id]: initialEvent } : {},
+  );
   /** Set when a multi-event venue pin is clicked: the list then shows only that venue's events. */
   const [venueKey, setVenueKey] = useState<string | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -96,9 +122,10 @@ function Discovery({
     );
   }, []);
 
-  // Ask once on load. If the user declines, the default centre stays.
+  // Ask once on load. If the user declines, the default centre stays. A shared event stays in view instead.
+  const startedOnEvent = useRef(Boolean(initialEvent));
   useEffect(() => {
-    locateUser();
+    if (!startedOnEvent.current) locateUser();
   }, [locateUser]);
 
   /** Same, but on request, so say so when it doesn't work. */
@@ -124,57 +151,87 @@ function Discovery({
 
   // List-only mode has no map to report bounds, so use a box around the centre.
   const queryBounds = mapEnabled
-    ? bounds
+    ? (heldBounds ?? bounds)
     : bboxAround(center.point, filters.radiusKm ?? LIST_ONLY_RADIUS_KM);
   const { events, loading, error } = useEvents(queryBounds, filters, center.point);
 
-  // Drop the selection if filters or panning remove it from the results. "For you" picks
-  // come from their own search, so they stay selected even when off the visible map.
-  const selectedStillVisible = selected && (tab === "for-you" || events.some((e) => e.id === selected.id));
-  const detail = selectedStillVisible ? selected : null;
-
   /** "For you" picks, reported by the panel so the map can show just them. */
   const [forYouEvents, setForYouEvents] = useState<MapEvent[]>([]);
-  const mapEvents = tab === "for-you" ? forYouEvents : events;
-  const groups = useMemo(() => groupByLocation(mapEvents), [mapEvents]);
+  const listed = tab === "for-you" ? forYouEvents : events;
+  const detail = eventId ? (opened[eventId] ?? listed.find((e) => e.id === eventId) ?? null) : null;
+  // With an event open the list holds still, so pins for the area on screen come from their own search.
+  const around = useEvents(mapEnabled && eventId && tab === "all" ? bounds : null, filters, center.point);
+  const groups = useMemo(() => {
+    if (!eventId) return groupByLocation(listed);
+    const all = [...listed, ...(tab === "all" ? around.events : []), ...(detail ? [detail] : [])];
+    return groupByLocation([...new globalThis.Map(all.map((e) => [e.id, e])).values()]);
+  }, [listed, eventId, tab, around.events, detail]);
   const venue = venueKey ? (groups.find((g) => g.key === venueKey) ?? null) : null;
 
-  /** On phones, opens the event with its pin visible above the sheet. */
-  const selectEvent = useCallback(
+  const openEvent = useCallback(
     (e: MapEvent) => {
-      setSelected(e);
-      if (!detail) setSnapBeforeDetail(snap);
-      setSnap("half");
+      setOpened((o) => (o[e.id] ? o : { ...o, [e.id]: e }));
+      if (e.id !== eventId) showEventPath(e.id, eventId !== null);
     },
-    [detail, snap, setSnap],
+    [eventId],
   );
-  const closeDetail = () => {
-    setSelected(null);
-    setSnap(snapBeforeDetail);
-  };
   /** A pin click opens either that single event or the venue's event list. */
-  const selectEventFromPin = useCallback(
+  const openEventFromPin = useCallback(
     (e: MapEvent) => {
       setVenueKey(null);
-      selectEvent(e);
+      openEvent(e);
     },
-    [selectEvent],
+    [openEvent],
   );
   const selectVenue = useCallback(
     (g: VenueGroup) => {
-      setSelected(null);
       setVenueKey(g.key);
       setSnap("half");
+      setSnapBeforeEvent("half");
+      if (eventId) leaveEventPath();
     },
-    [setSnap],
+    [eventId, setSnap],
+  );
+
+  // Forward to an event that is no longer in memory: load it.
+  const missingId = eventId && !detail ? eventId : null;
+  useEffect(() => {
+    if (!missingId) return;
+    const ctrl = new AbortController();
+    fetch(`/api/events/${missingId}`, { signal: ctrl.signal })
+      .then(async (res) => {
+        if (!res.ok) throw new Error(String(res.status));
+        const { event } = (await res.json()) as { event: EventDetails };
+        setOpened((o) => ({ ...o, [event.id]: event }));
+      })
+      .catch(() => {
+        if (ctrl.signal.aborted) return;
+        setNotice("Couldn't open that event");
+        window.history.replaceState(null, "", "/");
+      });
+    return () => ctrl.abort();
+  }, [missingId]);
+
+  // The list and the event share one scroller: start each event at its top, and put the list back where it was.
+  const listScroll = useRef(0);
+  useLayoutEffect(() => {
+    if (scrollRef.current) scrollRef.current.scrollTop = eventId ? 0 : listScroll.current;
+  }, [eventId, scrollRef]);
+
+  const onMapIdle = useCallback(
+    (b: BBox) => {
+      setBounds(b);
+      if (!eventId) setHeldBounds(null);
+    },
+    [eventId],
   );
 
   const count = events.length >= MAX_EVENTS ? `${MAX_EVENTS}+` : String(events.length);
   const countLabel = `${count} ${events.length === 1 ? "event" : "events"}`;
   const picksLabel = `${forYouEvents.length} ${forYouEvents.length === 1 ? "pick" : "picks"}`;
   /** The line on the sheet's handle, all that shows when the sheet is lowered. */
-  const sheetTitle = detail
-    ? detail.title
+  const sheetTitle = eventId
+    ? (detail?.title ?? "Loading event…")
     : venue
       ? `${venue.venueName ?? "This venue"}: ${venue.events.length} events`
       : tab === "for-you"
@@ -208,15 +265,28 @@ function Discovery({
 
   return (
     <div className="relative h-full min-h-0 overflow-hidden md:flex">
-      <TopBar
-        filters={filters}
-        onChange={setFilters}
-        onOpenFilters={() => setFiltersOpen(true)}
-        onSearchPlace={goToPlace}
-        account={account}
-        notice={notice}
-        onNotice={setNotice}
-      />
+      {eventId ? (
+        <button
+          type="button"
+          onClick={leaveEventPath}
+          aria-label="Back to results"
+          className="absolute top-[calc(0.5rem+env(safe-area-inset-top))] left-3 z-20 flex h-11 w-11 items-center justify-center rounded-full border bg-white shadow md:hidden dark:bg-neutral-900"
+        >
+          <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+            <path d="M20 12H5M11 6l-6 6 6 6" />
+          </svg>
+        </button>
+      ) : (
+        <TopBar
+          filters={filters}
+          onChange={setFilters}
+          onOpenFilters={() => setFiltersOpen(true)}
+          onSearchPlace={goToPlace}
+          account={account}
+          notice={notice}
+          onNotice={setNotice}
+        />
+      )}
       <FiltersScreen
         open={filtersOpen && isPhone}
         onClose={() => setFiltersOpen(false)}
@@ -252,15 +322,15 @@ function Discovery({
             type="button"
             onClick={() => setSnap(NEXT_SNAP[snap])}
             aria-expanded={snap !== "peek"}
-            className={`${detail && snap !== "peek" ? "h-11" : "h-[68px]"} flex w-full flex-col items-center px-4 pt-2 md:hidden`}
+            className={`${eventId && snap !== "peek" ? "h-11" : "h-[68px]"} flex w-full flex-col items-center px-4 pt-2 md:hidden`}
           >
             <span aria-hidden className="h-1.5 w-10 shrink-0 rounded-full bg-neutral-300 dark:bg-neutral-600" />
             <span className="sr-only">{snap === "full" ? "Lower the event list. " : "Raise the event list. "}</span>
-            <span role="status" className={`my-auto max-w-full truncate font-semibold ${detail && snap !== "peek" ? "sr-only" : ""}`}>
+            <span role="status" className={`my-auto max-w-full truncate font-semibold ${eventId && snap !== "peek" ? "sr-only" : ""}`}>
               {sheetTitle}
             </span>
           </button>
-          {!detail && (
+          {!eventId && (
             <div role="tablist" aria-label="Event views" className="flex border-b text-sm">
               {(
                 [
@@ -289,13 +359,23 @@ function Discovery({
         <div
           ref={scrollRef}
           inert={isPhone && snap === "peek"}
-          className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom)]"
+          onScroll={(e) => {
+            if (!eventId) listScroll.current = e.currentTarget.scrollTop;
+          }}
+          className={`min-h-0 flex-1 overflow-y-auto overscroll-contain ${eventId ? "" : "pb-[env(safe-area-inset-bottom)]"}`}
         >
           {detail ? (
-            <EventDetail event={detail} onBack={closeDetail} onRsvpChange={() => setRsvpVersion((v) => v + 1)} />
+            <EventDetail
+              key={detail.id}
+              event={detail}
+              onBack={leaveEventPath}
+              onRsvpChange={() => setRsvpVersion((v) => v + 1)}
+            />
+          ) : eventId ? (
+            <p className="p-4 text-sm">Loading event…</p>
           ) : null}
           {/* Kept mounted behind the detail panel so "For you" state survives. */}
-          <div hidden={Boolean(detail)}>
+          <div hidden={Boolean(eventId)}>
             <div className="hidden border-b md:block">{filtersPanel(false)}</div>
             {venue && (
               <>
@@ -311,7 +391,7 @@ function Discovery({
                     Show all
                   </button>
                 </div>
-                <EventList events={venue.events} loading={false} error={null} selectedId={null} onSelect={selectEvent} />
+                <EventList events={venue.events} loading={false} error={null} selectedId={null} onSelect={openEvent} />
               </>
             )}
             <div hidden={Boolean(venue) || tab !== "for-you"}>
@@ -321,12 +401,12 @@ function Discovery({
                 center={center.point}
                 radiusKm={filters.radiusKm ?? FOR_YOU_RADIUS_KM}
                 refreshKey={rsvpVersion}
-                onSelect={selectEvent}
+                onSelect={openEvent}
                 onEvents={setForYouEvents}
               />
             </div>
             {!venue && tab === "all" && (
-              <EventList events={events} loading={loading} error={error} selectedId={null} onSelect={selectEvent} />
+              <EventList events={events} loading={loading} error={error} selectedId={null} onSelect={openEvent} />
             )}
           </div>
         </div>
@@ -337,13 +417,13 @@ function Discovery({
         {mapEnabled ? (
           <MapView
             groups={groups}
-            selectedId={detail?.id ?? null}
-            selectedVenueKey={venue?.key ?? null}
-            onSelectEvent={selectEventFromPin}
+            selectedId={eventId}
+            selectedVenueKey={eventId ? null : (venue?.key ?? null)}
+            onSelectEvent={openEventFromPin}
             onSelectVenue={selectVenue}
             center={center}
             radiusKm={filters.radiusKm}
-            onBounds={setBounds}
+            onBounds={onMapIdle}
             phoneSnap={isPhone ? snap : null}
           />
         ) : (
@@ -394,6 +474,16 @@ function useEvents(bounds: BBox | null, filters: Filters, center: Point) {
   return { events: result.events, loading: key !== result.key, error: result.error };
 }
 
+/** Map positions that must outlive the map itself. */
+interface HeldViews {
+  last: google.maps.CameraOptions | null;
+  /** The view to return to when the event closes. */
+  beforeEvent: google.maps.CameraOptions | null;
+  /** The last requested move, and the last radius fitted, that the map has already made. */
+  moveId: number;
+  fitted: string | null;
+}
+
 function MapView({
   groups,
   selectedId,
@@ -416,13 +506,19 @@ function MapView({
   /** The sheet's position on phones, null on desktop. */
   phoneSnap: Snap | null;
 }) {
+  // Held here because the map and its children are rebuilt after a visit to another page.
+  const viewsRef = useRef<HeldViews>({ last: null, beforeEvent: null, moveId: -1, fitted: null });
+
   const onIdle = useCallback(
     (ev: GoogleMapEvent) => {
       const b = ev.map.getBounds();
       if (!b) return;
+      viewsRef.current.last = { center: ev.map.getCenter()?.toJSON(), zoom: ev.map.getZoom() };
       const sw = b.getSouthWest();
       const ne = b.getNorthEast();
-      onBounds([sw.lng(), sw.lat(), ne.lng(), ne.lat()]);
+      // Rounded, so coming back to the same view is the same search.
+      const round = (n: number) => Number(n.toFixed(5));
+      onBounds([round(sw.lng()), round(sw.lat()), round(ne.lng()), round(ne.lat())]);
     },
     [onBounds],
   );
@@ -448,6 +544,8 @@ function MapView({
           radiusKm={radiusKm}
           focusLat={active?.lat ?? null}
           focusLng={active?.lng ?? null}
+          eventOpen={selectedId !== null}
+          viewsRef={viewsRef}
           phoneSnap={phoneSnap}
         />
         <AdvancedMarker position={center.point} title="Search centre" zIndex={1}>
@@ -472,6 +570,8 @@ function MapController({
   radiusKm,
   focusLat,
   focusLng,
+  eventOpen,
+  viewsRef,
   phoneSnap,
 }: {
   center: Center;
@@ -479,6 +579,8 @@ function MapController({
   /** When set, the map pans here (the active event or venue). */
   focusLat: number | null;
   focusLng: number | null;
+  eventOpen: boolean;
+  viewsRef: RefObject<HeldViews>;
   phoneSnap: Snap | null;
 }) {
   const map = useMap();
@@ -487,7 +589,7 @@ function MapController({
   const covered = () => {
     if (!phoneSnap || !map) return { top: 0, bottom: 0 };
     const sheet = snapHeights(map.getDiv().clientHeight + MAP_BOTTOM_PX)[phoneSnap];
-    return { top: TOP_BAR_PX, bottom: sheet - MAP_BOTTOM_PX };
+    return { top: eventOpen ? 0 : TOP_BAR_PX, bottom: sheet - MAP_BOTTOM_PX };
   };
 
   /** Pans so the point lands in the middle of the part of the map that can be seen. */
@@ -505,20 +607,42 @@ function MapController({
   const circleRef = useRef<google.maps.Circle | null>(null);
 
   // Move to a new centre only when asked (geolocation, place search), not on every render.
-  // The first run places the starting centre, which on phones isn't the middle of the map.
-  const lastMove = useRef(-1);
+  // The first run places the starting centre, which on phones isn't the middle of the map. A map
+  // rebuilt after a visit to another page goes back to where it was instead.
   useEffect(() => {
-    if (!map || center.moveId === lastMove.current) return;
-    lastMove.current = center.moveId;
-    panIntoView(center.point);
-  }, [map, center]);
+    if (!map) return;
+    const views = viewsRef.current;
+    if (center.moveId !== views.moveId) {
+      views.moveId = center.moveId;
+      panIntoView(center.point);
+    } else if (views.last) {
+      map.moveCamera(views.last);
+    }
+  }, [map, center, viewsRef]);
+
+  // Remember the view when an event opens, and return to it when the event closes. Runs before the
+  // pan below. An event opened from its link has no earlier view, so closing it stays put.
+  const wasOpen = useRef(eventOpen);
+  useEffect(() => {
+    if (!map || wasOpen.current === eventOpen) return;
+    wasOpen.current = eventOpen;
+    if (eventOpen) {
+      viewsRef.current.beforeEvent = { center: map.getCenter()?.toJSON(), zoom: map.getZoom() };
+    } else if (viewsRef.current.beforeEvent) {
+      map.moveCamera(viewsRef.current.beforeEvent);
+      viewsRef.current.beforeEvent = null;
+    }
+  }, [map, eventOpen, viewsRef]);
 
   // Draw the search radius, and fit the view to it when it changes.
   useEffect(() => {
     if (!map) return;
     circleRef.current?.setMap(null);
     circleRef.current = null;
-    if (radiusKm === null) return;
+    if (radiusKm === null) {
+      viewsRef.current.fitted = null;
+      return;
+    }
     circleRef.current = new google.maps.Circle({
       map,
       center: center.point,
@@ -530,12 +654,16 @@ function MapController({
       fillOpacity: 0.06,
       clickable: false,
     });
-    fitIntoView(bboxAround(center.point, radiusKm));
+    const fit = `${center.moveId}:${radiusKm}`;
+    if (viewsRef.current.fitted !== fit) {
+      viewsRef.current.fitted = fit;
+      fitIntoView(bboxAround(center.point, radiusKm));
+    }
     return () => {
       circleRef.current?.setMap(null);
       circleRef.current = null;
     };
-  }, [map, radiusKm, center]);
+  }, [map, radiusKm, center, viewsRef]);
 
   useEffect(() => {
     if (map && focusLat !== null && focusLng !== null) panIntoView({ lat: focusLat, lng: focusLng });
