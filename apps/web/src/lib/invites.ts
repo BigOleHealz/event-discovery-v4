@@ -1,24 +1,24 @@
 import "server-only";
-import { and, eq, isNull, ne, schema, sql } from "@event-discovery/db";
+import { and, desc, eq, isNotNull, isNull, ne, schema, sql } from "@event-discovery/db";
 import { getDb } from "./db";
+import { inviteEventState, type InviteEvent } from "./invite-event";
 import { generateInviteToken } from "./invite-links";
 
-const { invites, rsvps, events, user } = schema;
+const { invites, rsvps, events, user, venues } = schema;
 
-export async function createInvite(input: {
-  inviterId: string;
-  channel: "email" | "sms" | "link";
-  eventId?: string;
-  recipient?: string;
-}) {
+type EventRef = Pick<InviteEvent, "id" | "title">;
+
+/** Records an invite that is being emailed now. */
+export async function createEmailInvite(input: { inviterId: string; event: EventRef | null; recipient: string }) {
   const [row] = await getDb()
     .insert(invites)
     .values({
       token: generateInviteToken(),
       inviterId: input.inviterId,
-      eventId: input.eventId ?? null,
-      channel: input.channel,
-      recipient: input.recipient ?? null,
+      eventId: input.event?.id ?? null,
+      eventTitle: input.event?.title ?? null,
+      channel: "email",
+      recipient: input.recipient,
     })
     .returning();
   return row;
@@ -28,9 +28,81 @@ export async function deleteInvite(id: string) {
   await getDb().delete(invites).where(eq(invites.id, id));
 }
 
-export async function eventTitle(eventId: string): Promise<string | null> {
-  const [row] = await getDb().select({ title: events.title }).from(events).where(eq(events.id, eventId));
-  return row?.title ?? null;
+/**
+ * A link that is ready to share but not yet counted as sent. Returns the person's
+ * unused link for the same event when they have one, so opening the invite screen
+ * again and again doesn't pile up rows.
+ */
+export async function prepareInvite(inviterId: string, event: EventRef | null): Promise<{ token: string }> {
+  return getDb().transaction(async (tx) => {
+    // Two screens opening at once must not both find nothing and create a link each.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`invite:${inviterId}:${event?.id ?? ""}`}))`);
+    const [unused] = await tx
+      .select({ token: invites.token })
+      .from(invites)
+      .where(
+        and(
+          eq(invites.inviterId, inviterId),
+          // A title without an event is an invite to a deleted event, not one to the app.
+          event ? eq(invites.eventId, event.id) : and(isNull(invites.eventId), isNull(invites.eventTitle)),
+          ne(invites.channel, "email"),
+          isNull(invites.sharedAt),
+          // Someone has already seen it, so a second friend needs their own.
+          isNull(invites.openedAt),
+        ),
+      )
+      .orderBy(desc(invites.createdAt))
+      .limit(1);
+    if (unused) return unused;
+    const [created] = await tx
+      .insert(invites)
+      .values({
+        token: generateInviteToken(),
+        inviterId,
+        eventId: event?.id ?? null,
+        eventTitle: event?.title ?? null,
+        channel: "link",
+      })
+      .returning({ token: invites.token });
+    return created;
+  });
+}
+
+/** Counts the inviter's link as sent. Repeats keep the first time. False when the link isn't theirs. */
+export async function markShared(token: string, inviterId: string, channel: "email" | "sms" | "link"): Promise<boolean> {
+  const rows = await getDb()
+    .update(invites)
+    .set({
+      channel: sql`case when ${invites.sharedAt} is null then ${channel}::invite_channel else ${invites.channel} end`,
+      sharedAt: sql`coalesce(${invites.sharedAt}, now())`,
+    })
+    .where(and(eq(invites.token, token), eq(invites.inviterId, inviterId)))
+    .returning({ id: invites.id });
+  return rows.length > 0;
+}
+
+const eventColumns = {
+  id: events.id,
+  title: events.title,
+  startsAt: events.startsAt,
+  endsAt: events.endsAt,
+  status: events.status,
+  priceMin: events.priceMin,
+  priceMax: events.priceMax,
+  venueName: venues.name,
+  venueAddress: venues.address,
+  venueCity: venues.city,
+  lat: sql<number>`ST_Y(${events.location})`,
+  lng: sql<number>`ST_X(${events.location})`,
+};
+
+export async function getInviteEvent(eventId: string): Promise<InviteEvent | null> {
+  const [row] = await getDb()
+    .select(eventColumns)
+    .from(events)
+    .leftJoin(venues, eq(venues.id, events.venueId))
+    .where(eq(events.id, eventId));
+  return row ?? null;
 }
 
 export async function getInviteByToken(token: string) {
@@ -40,14 +112,15 @@ export async function getInviteByToken(token: string) {
       inviterId: invites.inviterId,
       inviterName: user.name,
       eventId: invites.eventId,
-      eventTitle: events.title,
-      acceptedAt: invites.acceptedAt,
+      /** Set with a null `eventId` when the event has since been deleted. */
+      eventTitle: invites.eventTitle,
+      acceptedUserId: invites.acceptedUserId,
     })
     .from(invites)
     .innerJoin(user, eq(user.id, invites.inviterId))
-    .leftJoin(events, eq(events.id, invites.eventId))
     .where(eq(invites.token, token));
-  return row ?? null;
+  if (!row) return null;
+  return { ...row, event: row.eventId ? await getInviteEvent(row.eventId) : null };
 }
 
 /** First view of an invite by someone other than its sender. */
@@ -58,37 +131,46 @@ export async function markOpened(id: string, viewerId?: string) {
     .where(and(eq(invites.id, id), isNull(invites.openedAt), viewerId ? ne(invites.inviterId, viewerId) : undefined));
 }
 
-export type AcceptResult = "accepted" | "already" | "own-invite" | "not-found";
+export type AcceptResult = "accepted" | "already" | "own-invite" | "not-found" | "event-closed";
 
 /**
  * Records that `userId` accepted the invite. The first acceptor is stored on the
  * invite. For event invites with `rsvp`, also marks the user "going" and ties the
  * RSVP to the invite, so the inviter's "people brought" count includes them.
- * A shared link used by several people still counts every RSVP.
+ * A shared link used by several people still counts every RSVP. Nothing is recorded
+ * when `rsvp` is asked for an event that is over, called off or deleted.
  */
 export async function acceptInvite(token: string, userId: string, rsvp: boolean): Promise<AcceptResult> {
-  const db = getDb();
   const invite = await getInviteByToken(token);
   if (!invite) return "not-found";
   if (invite.inviterId === userId) return "own-invite";
+  const { event } = invite;
+  if (rsvp && (event ? inviteEventState(event, new Date()) !== "open" : invite.eventTitle !== null)) return "event-closed";
 
-  const claimed = await db
-    .update(invites)
-    .set({ acceptedAt: new Date(), acceptedUserId: userId })
-    .where(and(eq(invites.id, invite.id), isNull(invites.acceptedAt)))
-    .returning({ id: invites.id });
+  return getDb().transaction(async (tx) => {
+    const claimed = await tx
+      .update(invites)
+      .set({
+        acceptedAt: new Date(),
+        acceptedUserId: userId,
+        // A friend has it, so it was sent, even if the phone never got to tell us.
+        sharedAt: sql`coalesce(${invites.sharedAt}, now())`,
+      })
+      .where(and(eq(invites.id, invite.id), isNull(invites.acceptedAt)))
+      .returning({ id: invites.id });
 
-  if (rsvp && invite.eventId) {
-    await db
-      .insert(rsvps)
-      .values({ userId, eventId: invite.eventId, status: "going", inviteId: invite.id })
-      .onConflictDoUpdate({
-        target: [rsvps.userId, rsvps.eventId],
-        // Keep the first invite that brought them; upgrade "interested" to "going".
-        set: { status: "going", inviteId: sql`coalesce(${rsvps.inviteId}, ${invite.id})` },
-      });
-  }
-  return claimed.length > 0 ? "accepted" : "already";
+    if (rsvp && event) {
+      await tx
+        .insert(rsvps)
+        .values({ userId, eventId: event.id, status: "going", inviteId: invite.id })
+        .onConflictDoUpdate({
+          target: [rsvps.userId, rsvps.eventId],
+          // Keep the first invite that brought them; upgrade "interested" to "going".
+          set: { status: "going", inviteId: sql`coalesce(${rsvps.inviteId}, ${invite.id})` },
+        });
+    }
+    return claimed.length > 0 ? "accepted" : "already";
+  });
 }
 
 export async function getInviteStats(userId: string) {
@@ -100,7 +182,8 @@ export async function getInviteStats(userId: string) {
       accepted: sql<number>`count(${invites.acceptedAt})::int`,
     })
     .from(invites)
-    .where(eq(invites.inviterId, userId));
+    // Links that were prepared but never shared don't count.
+    .where(and(eq(invites.inviterId, userId), isNotNull(invites.sharedAt)));
 
   const brought = await db
     .select({

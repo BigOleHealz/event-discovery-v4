@@ -6,4 +6,4 @@ export * as schema from "./schema";
 export * from "./geo";
 export * from "./recommend";
 // Re-exported so apps use the same drizzle-orm instance as the schema.
-export { and, asc, desc, eq, gt, gte, inArray, isNull, lt, lte, ne, not, or, sql } from "drizzle-orm";
+export { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, not, or, sql } from "drizzle-orm";
