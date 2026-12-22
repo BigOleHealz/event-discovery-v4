@@ -13,6 +13,8 @@
     "generate": "drizzle-kit generate",
     "migrate": "node --env-file-if-exists=../../.env --import tsx src/migrate.ts",
     "seed": "node --env-file-if-exists=../../.env --import tsx src/seed.ts",
+    "seed:reference": "node --env-file-if-exists=../../.env --import tsx src/seed-reference.ts",
+    "seed:clear": "node --env-file-if-exists=../../.env --import tsx src/seed-clear.ts",
     "studio": "drizzle-kit studio",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"

@@ -4,6 +4,37 @@ export type GeoPoint = { lat: number; lng: number; formattedAddress?: string; po
 
 export type Geocoder = (query: string) => Promise<GeoPoint | null>;
 
+/** Google won't answer any more lookups in this run: the daily limit is used up, or the key was refused. */
+export class GeocodingUnavailable extends Error {
+  constructor(
+    message: string,
+    readonly reason: "limit" | "refused",
+  ) {
+    super(message);
+  }
+}
+
+/**
+ * Stop asking after `max` lookups, or as soon as Google says no. Venues left over have no
+ * coordinates yet, so the next run picks them up: a big first import spreads over several days.
+ */
+export function limitGeocoder(geocode: Geocoder, max: number) {
+  let used = 0;
+  let stopped: GeocodingUnavailable | undefined;
+  const limited: Geocoder = async (query) => {
+    if (!stopped && used >= max) stopped = new GeocodingUnavailable(`reached this run's limit of ${max} lookups`, "limit");
+    if (stopped) throw stopped;
+    used++;
+    try {
+      return await geocode(query);
+    } catch (err) {
+      if (err instanceof GeocodingUnavailable) stopped = err;
+      throw err;
+    }
+  };
+  return { geocode: limited, used: () => used, stopped: () => stopped };
+}
+
 /** Philadelphia City Hall and how far from it a result may be before we distrust it. */
 export const SERVICE_AREA = { lat: 39.9526, lng: -75.1652, radiusKm: 60 };
 
@@ -24,7 +55,12 @@ export function googleGeocoder(http: HttpClient, apiKey = process.env.GOOGLE_GEO
     }).toString();
     const body = await http.json<GoogleResponse>(url.toString());
     if (body.status === "ZERO_RESULTS") return null;
-    if (body.status !== "OK") throw new Error(`Geocoding API: ${body.status}${body.error_message ? ` (${body.error_message})` : ""}`);
+    if (body.status !== "OK") {
+      const message = `Geocoding API: ${body.status}${body.error_message ? ` (${body.error_message})` : ""}`;
+      if (body.status === "OVER_QUERY_LIMIT" || body.status === "OVER_DAILY_LIMIT") throw new GeocodingUnavailable(message, "limit");
+      if (body.status === "REQUEST_DENIED") throw new GeocodingUnavailable(message, "refused");
+      throw new Error(message);
+    }
     for (const r of body.results ?? []) {
       const { lat, lng } = r.geometry.location;
       if (distanceKm(lat, lng, SERVICE_AREA.lat, SERVICE_AREA.lng) > SERVICE_AREA.radiusKm) continue;

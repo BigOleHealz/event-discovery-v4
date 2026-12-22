@@ -31,6 +31,14 @@ Without a Google Maps key the home page lists nearby events instead of drawing t
 
 Other commands: `pnpm test`, `pnpm typecheck`, `pnpm lint`, `pnpm build`, `pnpm worker` (lists ingestion sources), `pnpm db:generate` (after a schema change).
 
+Three commands fill or clean the database:
+
+| Command | What it does |
+| --- | --- |
+| `pnpm db:seed:reference` | Adds the categories and event sources the site and importer need. Safe to repeat, and safe on a live database: a source you switched off stays off. |
+| `pnpm db:seed` | The same, plus sample venues and 18 made-up events. Local and CI only, never on a live database. |
+| `pnpm db:seed:clear` | Deletes the sample events. Imported events and the venues stay. |
+
 ## Layout
 
 | Path | What |
@@ -41,5 +49,7 @@ Other commands: `pnpm test`, `pnpm typecheck`, `pnpm lint`, `pnpm build`, `pnpm 
 
 ## Deploy
 
-- **Web:** Vercel project with root directory `apps/web`. Set the `.env` variables there, with `DATABASE_URL` pointing at Neon (pooled URL plus `DATABASE_PREPARE=false`) and `BETTER_AUTH_URL` set to the site URL. Add the production redirect URI to the Google OAuth client. Merging to `main` deploys to production. Set the variables for **Production** only: pull request previews build without a database, so they show the pages but no events or sign-in.
-- **Worker:** a daily GitHub Actions workflow that installs Chromium and runs `pnpm worker`, with `DATABASE_URL` and the API keys as repository secrets. Being set up in [#35](https://github.com/BigOleHealz/event-discovery-v4/issues/35), which also removes the unused `render.yaml`.
+See [docs/deploy.md](docs/deploy.md) for the hosted database and the live website's settings.
+
+- **Web:** Vercel project with root directory `apps/web`. Set the `.env` variables there, with `DATABASE_URL` pointing at Neon (pooled URL plus `DATABASE_PREPARE=false`) and `BETTER_AUTH_URL` set to the site URL. Add the production redirect URI to the Google OAuth client. Merging to `main` deploys to production.
+- **Worker:** a daily GitHub Actions workflow that installs Chromium and runs `pnpm worker`, with `DATABASE_URL` and the API keys as repository secrets. See [the daily import](docs/daily-import.md).
