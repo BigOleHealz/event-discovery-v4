@@ -19,11 +19,27 @@
     --foreground: #ededed;
   }
 
-  /* Tailwind borders default to currentColor, which is near-white on a dark page. */
-  *,
-  ::before,
-  ::after {
-    border-color: #404040;
+}
+
+/*
+ * Tailwind borders default to currentColor: near-white on a dark page, and heavy black lines on a phone.
+ * In the base layer, so border colour utilities still win.
+ */
+@layer base {
+  @media (max-width: 767.98px) {
+    *,
+    ::before,
+    ::after {
+      border-color: #d4d4d4;
+    }
+  }
+
+  @media (prefers-color-scheme: dark) {
+    *,
+    ::before,
+    ::after {
+      border-color: #404040;
+    }
   }
 }
 
@@ -31,4 +47,6 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
+  /* A phone held sideways: keep content clear of the notch. */
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
 }

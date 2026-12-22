@@ -17,7 +17,7 @@ export function EventDetail({
   const price = formatPrice(event);
   return (
     <article className="space-y-3 p-4 text-sm" aria-label={event.title} data-testid="event-detail">
-      <button type="button" onClick={onBack} className="text-xs text-neutral-600 dark:text-neutral-400 underline">
+      <button type="button" onClick={onBack} className="min-h-11 text-sm text-neutral-600 underline max-md:-my-2 md:min-h-0 md:text-xs dark:text-neutral-400">
         ← Back to results
       </button>
       <p className="flex items-center gap-2 text-xs text-neutral-600 dark:text-neutral-400">
@@ -54,14 +54,14 @@ export function EventDetail({
             href={event.url}
             target="_blank"
             rel="noopener noreferrer"
-            className="rounded border px-3 py-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-800 dark:hover:bg-neutral-800"
+            className="flex min-h-11 items-center rounded border px-4 md:min-h-0 md:px-3 md:py-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-800 dark:hover:bg-neutral-800"
           >
             Event page
           </a>
         )}
         <Link
           href={`/invite?eventId=${encodeURIComponent(event.id)}`}
-          className="rounded bg-neutral-900 px-3 py-1.5 text-white hover:bg-neutral-700 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-neutral-300"
+          className="flex min-h-11 items-center rounded bg-neutral-900 px-4 md:min-h-0 md:px-3 md:py-1.5 text-white hover:bg-neutral-700 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-neutral-300"
         >
           Invite friends
         </Link>

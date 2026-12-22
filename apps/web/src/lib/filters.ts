@@ -1,4 +1,4 @@
-import type { BBox, TimeOfDay } from "@event-discovery/db/types";
+import { KM_PER_MILE, type BBox, type TimeOfDay } from "@event-discovery/db/types";
 
 export type DatePreset = "any" | "today" | "tomorrow" | "weekend" | "week" | "custom";
 
@@ -11,7 +11,16 @@ export const DATE_PRESETS: { id: DatePreset; label: string }[] = [
   { id: "custom", label: "Pick dates" },
 ];
 
-export const RADIUS_OPTIONS_KM = [1, 3, 5, 10, 25] as const;
+/** Distances are shown in miles; the API, the database and `Filters.radiusKm` stay in kilometres. */
+export const RADIUS_OPTIONS_MILES = [1, 3, 5, 10, 25] as const;
+
+export const milesToKm = (miles: number) => miles * KM_PER_MILE;
+
+/** "1 mile", "5 miles". */
+export function formatMiles(km: number): string {
+  const miles = Math.round(km / KM_PER_MILE);
+  return `${miles} ${miles === 1 ? "mile" : "miles"}`;
+}
 
 export type Point = { lat: number; lng: number };
 

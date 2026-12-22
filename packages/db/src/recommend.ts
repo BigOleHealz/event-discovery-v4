@@ -1,5 +1,5 @@
 import { categoryName } from "./categories";
-import type { MapEvent, RecommendedEvent } from "./types";
+import { KM_PER_MILE, type MapEvent, type RecommendedEvent } from "./types";
 
 /**
  * "For you" ranking. Plain weighted scoring, no ML: an event scores on how well
@@ -79,7 +79,8 @@ export function reasonsFor(e: Candidate, signals: InterestSignals): string[] {
   if (r && r.going > 0) reasons.push(`You RSVPed to ${r.going} ${name.toLowerCase()} ${r.going === 1 ? "event" : "events"}`);
   else if (signals.picked.includes(e.categoryId)) reasons.push(`You like ${name.toLowerCase()}`);
   else if (r && r.interested > 0) reasons.push(`You were interested in ${name.toLowerCase()}`);
-  reasons.push(e.distanceKm < 1 ? `${Math.round(e.distanceKm * 1000)} m away` : `${e.distanceKm.toFixed(1)} km away`);
+  const miles = e.distanceKm / KM_PER_MILE;
+  reasons.push(miles < 0.1 ? "Less than 0.1 miles away" : `${miles.toFixed(1)} miles away`);
   return reasons;
 }
 

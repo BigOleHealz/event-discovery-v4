@@ -2,10 +2,24 @@
 
 import { CATEGORIES, categoryName } from "@event-discovery/db/categories";
 import { TIME_OF_DAY, TIME_OF_DAY_IDS, type TimeOfDay } from "@event-discovery/db/types";
-import { useId, useState, type ReactNode } from "react";
-import { activeFilterCount, DATE_PRESETS, DEFAULT_FILTERS, RADIUS_OPTIONS_KM, type Filters } from "@/lib/filters";
+import { createContext, useContext, useId, useState, type ReactNode } from "react";
+import {
+  activeFilterCount,
+  DATE_PRESETS,
+  DEFAULT_FILTERS,
+  formatMiles,
+  milesToKm,
+  RADIUS_OPTIONS_MILES,
+  type Filters,
+} from "@/lib/filters";
+import { PLACE_MESSAGES, type PlaceSearchResult } from "@/lib/places";
+import { CategoryChip, Chip } from "./chip";
 
-export type PlaceResult = { label: string } | null;
+/** Moves the search centre to a typed place, and says how it went. */
+export type SearchPlace = (query: string) => Promise<PlaceSearchResult["status"]>;
+
+/** True on the full-screen phone version, where every group is always open. */
+const AlwaysOpen = createContext(false);
 
 export function FiltersPanel({
   filters,
@@ -13,14 +27,16 @@ export function FiltersPanel({
   centerLabel,
   onUseMyLocation,
   onSearchPlace,
+  fullScreen = false,
 }: {
   filters: Filters;
   onChange: (f: Filters) => void;
   /** Describes the point the distance filter is measured from. */
   centerLabel: string;
   onUseMyLocation: () => void;
-  /** Geocodes a typed place and moves the search centre. Unset when the map isn't available. */
-  onSearchPlace?: (query: string) => Promise<PlaceResult>;
+  onSearchPlace: SearchPlace;
+  /** Phone layout: groups always open, and the title and Clear button left to the surrounding screen. */
+  fullScreen?: boolean;
 }) {
   const set = <K extends keyof Filters>(key: K, value: Filters[K]) => onChange({ ...filters, [key]: value });
   const toggle = <T extends string>(list: T[], item: T): T[] =>
@@ -28,116 +44,114 @@ export function FiltersPanel({
   const active = activeFilterCount(filters);
 
   return (
-    <div className="text-sm">
-      <div className="flex items-center justify-between px-4 py-3">
-        <h2 className="font-semibold">Filters</h2>
-        {active > 0 && (
-          <button type="button" className="text-xs underline" onClick={() => onChange(DEFAULT_FILTERS)}>
-            Clear all ({active})
-          </button>
-        )}
-      </div>
-
-      <Section title="Category" summary={categorySummary(filters)} active={filters.categories.length > 0}>
-        <div className="flex flex-wrap gap-1.5">
-          {CATEGORIES.map((c) => {
-            const on = filters.categories.includes(c.id);
-            return (
-              <button
-                key={c.id}
-                type="button"
-                aria-pressed={on}
-                onClick={() => set("categories", toggle(filters.categories, c.id))}
-                className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs ${on ? "border-transparent text-white" : "bg-white text-neutral-800 hover:bg-neutral-50 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:bg-neutral-800"}`}
-                style={on ? { background: c.color } : undefined}
-              >
-                {!on && <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: c.color }} />}
-                {c.name}
+    <AlwaysOpen value={fullScreen}>
+      <div className="text-sm">
+        {!fullScreen && (
+          <div className="flex items-center justify-between px-4 py-3">
+            <h2 className="font-semibold">Filters</h2>
+            {active > 0 && (
+              <button type="button" className="text-xs underline" onClick={() => onChange(DEFAULT_FILTERS)}>
+                Clear all ({active})
               </button>
-            );
-          })}
-        </div>
-      </Section>
-
-      <Section title="Date" summary={dateSummary(filters)} active={filters.datePreset !== "any"}>
-        <div className="flex flex-wrap gap-1.5">
-          {DATE_PRESETS.map((p) => (
-            <Chip key={p.id} on={filters.datePreset === p.id} onClick={() => set("datePreset", p.id)}>
-              {p.label}
-            </Chip>
-          ))}
-        </div>
-        {filters.datePreset === "custom" && (
-          <div className="mt-2 flex items-center gap-2">
-            <label className="flex items-center gap-1 text-xs">
-              From
-              <input
-                type="date"
-                value={filters.customFrom}
-                max={filters.customTo || undefined}
-                onChange={(e) => set("customFrom", e.target.value)}
-                className="rounded border px-1.5 py-1"
-              />
-            </label>
-            <label className="flex items-center gap-1 text-xs">
-              To
-              <input
-                type="date"
-                value={filters.customTo}
-                min={filters.customFrom || undefined}
-                onChange={(e) => set("customTo", e.target.value)}
-                className="rounded border px-1.5 py-1"
-              />
-            </label>
+            )}
           </div>
         )}
-      </Section>
 
-      <Section title="Time of day" summary={timeSummary(filters)} active={filters.times.length > 0}>
-        <div className="flex flex-wrap gap-1.5">
-          {TIME_OF_DAY_IDS.map((t: TimeOfDay) => (
-            <Chip key={t} on={filters.times.includes(t)} onClick={() => set("times", toggle(filters.times, t))}>
-              {TIME_OF_DAY[t].label} <span className="opacity-70">{hourRange(TIME_OF_DAY[t].start, TIME_OF_DAY[t].end)}</span>
-            </Chip>
-          ))}
-        </div>
-      </Section>
+        <Section title="Category" summary={categorySummary(filters)} active={filters.categories.length > 0}>
+          <div className="flex flex-wrap gap-2 md:gap-1.5">
+            {CATEGORIES.map((c) => (
+              <CategoryChip
+                key={c.id}
+                category={c}
+                on={filters.categories.includes(c.id)}
+                onClick={() => set("categories", toggle(filters.categories, c.id))}
+              />
+            ))}
+          </div>
+        </Section>
 
-      <Section title="Distance" summary={distanceSummary(filters, centerLabel)} active={filters.radiusKm !== null}>
-        <div className="flex flex-wrap gap-1.5">
-          <Chip on={filters.radiusKm === null} onClick={() => set("radiusKm", null)}>
-            Anywhere
-          </Chip>
-          {RADIUS_OPTIONS_KM.map((km) => (
-            <Chip key={km} on={filters.radiusKm === km} onClick={() => set("radiusKm", km)}>
-              {km} km
+        <Section title="Date" summary={dateSummary(filters)} active={filters.datePreset !== "any"}>
+          <div className="flex flex-wrap gap-2 md:gap-1.5">
+            {DATE_PRESETS.map((p) => (
+              <Chip key={p.id} on={filters.datePreset === p.id} onClick={() => set("datePreset", p.id)}>
+                {p.label}
+              </Chip>
+            ))}
+          </div>
+          {filters.datePreset === "custom" && (
+            <div className="mt-3 flex flex-col gap-2 md:mt-2 md:flex-row md:items-center">
+              <label className="flex items-center gap-3 text-sm md:gap-1 md:text-xs">
+                From
+                <input
+                  type="date"
+                  value={filters.customFrom}
+                  max={filters.customTo || undefined}
+                  onChange={(e) => set("customFrom", e.target.value)}
+                  className="min-h-11 min-w-0 flex-1 rounded border px-3 text-base md:min-h-0 md:flex-none md:px-1.5 md:py-1 md:text-xs"
+                />
+              </label>
+              <label className="flex items-center gap-3 text-sm md:gap-1 md:text-xs">
+                To
+                <input
+                  type="date"
+                  value={filters.customTo}
+                  min={filters.customFrom || undefined}
+                  onChange={(e) => set("customTo", e.target.value)}
+                  className="min-h-11 min-w-0 flex-1 rounded border px-3 text-base md:min-h-0 md:flex-none md:px-1.5 md:py-1 md:text-xs"
+                />
+              </label>
+            </div>
+          )}
+        </Section>
+
+        <Section title="Time of day" summary={timeSummary(filters)} active={filters.times.length > 0}>
+          <div className="flex flex-wrap gap-2 md:gap-1.5">
+            {TIME_OF_DAY_IDS.map((t: TimeOfDay) => (
+              <Chip key={t} on={filters.times.includes(t)} onClick={() => set("times", toggle(filters.times, t))}>
+                {TIME_OF_DAY[t].label} <span className="opacity-70">{hourRange(TIME_OF_DAY[t].start, TIME_OF_DAY[t].end)}</span>
+              </Chip>
+            ))}
+          </div>
+        </Section>
+
+        <Section title="Distance" summary={distanceSummary(filters, centerLabel)} active={filters.radiusKm !== null}>
+          <div className="flex flex-wrap gap-2 md:gap-1.5">
+            <Chip on={filters.radiusKm === null} onClick={() => set("radiusKm", null)}>
+              Anywhere
             </Chip>
-          ))}
-        </div>
-        <p className="mt-2 text-xs text-neutral-600 dark:text-neutral-400">
-          From: <span data-testid="center-label">{centerLabel}</span>{" "}
-          <button type="button" className="underline" onClick={onUseMyLocation}>
-            Use my location
-          </button>
-        </p>
-        {onSearchPlace && <PlaceSearch onSearchPlace={onSearchPlace} />}
-      </Section>
-    </div>
+            {RADIUS_OPTIONS_MILES.map((miles) => {
+              const km = milesToKm(miles);
+              return (
+                <Chip key={miles} on={filters.radiusKm === km} onClick={() => set("radiusKm", km)}>
+                  {formatMiles(km)}
+                </Chip>
+              );
+            })}
+          </div>
+          <p className="mt-2 text-sm text-neutral-600 md:text-xs dark:text-neutral-400">
+            From: <span data-testid="center-label">{centerLabel}</span>{" "}
+            <button type="button" className="min-h-11 underline md:min-h-0" onClick={onUseMyLocation}>
+              Use my location
+            </button>
+          </p>
+          <PlaceSearch onSearchPlace={onSearchPlace} />
+        </Section>
+      </div>
+    </AlwaysOpen>
   );
 }
 
-function PlaceSearch({ onSearchPlace }: { onSearchPlace: (q: string) => Promise<PlaceResult> }) {
+function PlaceSearch({ onSearchPlace }: { onSearchPlace: SearchPlace }) {
   const [query, setQuery] = useState("");
-  const [status, setStatus] = useState<"idle" | "searching" | "notfound">("idle");
+  const [status, setStatus] = useState<"searching" | PlaceSearchResult["status"]>("found");
   return (
     <form
-      className="mt-2 flex gap-2"
+      className="mt-2 flex flex-wrap gap-2"
       onSubmit={async (e) => {
         e.preventDefault();
         if (!query.trim()) return;
         setStatus("searching");
-        const found = await onSearchPlace(query.trim());
-        setStatus(found ? "idle" : "notfound");
+        setStatus(await onSearchPlace(query.trim()));
       }}
     >
       <input
@@ -146,12 +160,16 @@ function PlaceSearch({ onSearchPlace }: { onSearchPlace: (q: string) => Promise<
         onChange={(e) => setQuery(e.target.value)}
         placeholder="City or address"
         aria-label="Search a city or address"
-        className="min-w-0 flex-1 rounded border px-2 py-1"
+        className="min-h-11 min-w-0 flex-1 rounded border px-3 text-base md:min-h-0 md:px-2 md:py-1 md:text-sm"
       />
-      <button type="submit" className="rounded border px-2.5 py-1 hover:bg-neutral-100 dark:hover:bg-neutral-800 dark:hover:bg-neutral-800" disabled={status === "searching"}>
+      <button type="submit" className="min-h-11 min-w-11 rounded border px-2.5 py-1 md:min-h-0 md:min-w-0 hover:bg-neutral-100 dark:hover:bg-neutral-800 dark:hover:bg-neutral-800" disabled={status === "searching"}>
         Go
       </button>
-      {status === "notfound" && <span className="self-center text-xs text-red-600 dark:text-red-400">Not found</span>}
+      {status !== "found" && status !== "searching" && (
+        <span role="status" className="w-full text-sm text-red-600 md:text-xs dark:text-red-400">
+          {PLACE_MESSAGES[status]}
+        </span>
+      )}
     </form>
   );
 }
@@ -170,6 +188,14 @@ function Section({
 }) {
   const [open, setOpen] = useState(false);
   const id = useId();
+  if (useContext(AlwaysOpen)) {
+    return (
+      <section className="px-4 py-4">
+        <h3 className="mb-3 text-base font-semibold">{title}</h3>
+        {children}
+      </section>
+    );
+  }
   return (
     <section className="border-t">
       <h3>
@@ -216,20 +242,7 @@ function timeSummary(f: Filters): string {
 }
 
 function distanceSummary(f: Filters, centerLabel: string): string {
-  return f.radiusKm === null ? "Anywhere" : `${f.radiusKm} km from ${centerLabel}`;
-}
-
-function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={on}
-      onClick={onClick}
-      className={`rounded-full border px-2.5 py-1 text-xs ${on ? "border-neutral-900 bg-neutral-900 text-white dark:border-neutral-100 dark:bg-neutral-100 dark:text-neutral-900 dark:text-neutral-100" : "bg-white text-neutral-800 hover:bg-neutral-50 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:bg-neutral-800"}`}
-    >
-      {children}
-    </button>
-  );
+  return f.radiusKm === null ? "Anywhere" : `${formatMiles(f.radiusKm)} from ${centerLabel}`;
 }
 
 function hourRange(start: number, end: number): string {

@@ -1,9 +1,10 @@
 import { CATEGORY_IDS } from "@event-discovery/db/categories";
 import { z } from "zod";
+import { milesToKm } from "./filters";
 import { parseFilterParams, type FilterParams } from "./event-search";
 
 /** Default "For you" radius when the distance filter is off. */
-export const FOR_YOU_RADIUS_KM = 25;
+export const FOR_YOU_RADIUS_KM = milesToKm(15);
 
 export const interestsBodySchema = z.object({
   categoryIds: z.array(z.enum(CATEGORY_IDS)).max(CATEGORY_IDS.length),
@@ -21,7 +22,7 @@ export type RecommendationQuery = FilterParams & {
 };
 
 /**
- * Parses `/api/recommendations?near=lng,lat&radiusKm=25&limit=20`, plus the same
+ * Parses `/api/recommendations?near=lng,lat&radiusKm=24&limit=20`, plus the same
  * `categories`, `from`, `to`, `timeOfDay` and `tz` filters as `/api/events`.
  */
 export function parseRecommendationQuery(

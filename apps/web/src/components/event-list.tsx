@@ -17,13 +17,17 @@ export function EventList({
 }) {
   return (
     <div>
-      <p className="px-4 py-2 text-xs text-neutral-600 dark:text-neutral-400" aria-live="polite">
+      {/* On phones the sheet's handle shows the count. */}
+      <p
+        className={`px-4 py-2 text-xs text-neutral-600 dark:text-neutral-400 ${error ? "" : "max-md:hidden"}`}
+        aria-live="polite"
+      >
         {error ? <span className="text-red-600 dark:text-red-400">{error}</span> : loading ? "Loading…" : `${events.length} ${events.length === 1 ? "event" : "events"}`}
       </p>
       {!loading && !error && events.length === 0 && (
-        <p className="px-4 pb-4 text-sm text-neutral-600 dark:text-neutral-400">No events match. Try widening the filters or moving the map.</p>
+        <p className="px-4 py-4 text-sm md:pt-0 text-neutral-600 dark:text-neutral-400">No events match. Try widening the filters or moving the map.</p>
       )}
-      <ul className="divide-y border-t">
+      <ul className="divide-y md:border-t">
         {events.map((e) => {
           const price = formatPrice(e);
           return (
