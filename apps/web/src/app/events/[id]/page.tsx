@@ -2,7 +2,7 @@ import { findEventById } from "@event-discovery/db";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { cache, Suspense } from "react";
-import { formatWhen } from "@/components/event-format";
+import { eventTitle, formatWhen, SITE_TITLE } from "@/components/event-format";
 import { Discovery, HomeShell } from "@/components/home-shell";
 import { getDb } from "@/lib/db";
 import { formatPlace } from "@/lib/invite-event";
@@ -16,14 +16,14 @@ const getEvent = cache(async (id: string) =>
 /** What a shared link shows in a message: title, date and venue. */
 export async function generateMetadata({ params }: PageProps<"/events/[id]">): Promise<Metadata> {
   const event = await getEvent((await params).id);
-  if (!event) return { title: "Event not found · Event Discovery", robots: { index: false } };
-  const title = event.status === "scheduled" ? event.title : `${event.title} (${event.status})`;
+  if (!event) return { title: `Event not found · ${SITE_TITLE}`, robots: { index: false } };
+  const title = eventTitle(event);
   const description = [formatWhen(event.startsAt), formatPlace(event)].filter(Boolean).join(" · ");
   const images = event.imageUrl ? [event.imageUrl] : undefined;
   return {
-    title: `${title} · Event Discovery`,
+    title: `${title} · ${SITE_TITLE}`,
     description,
-    openGraph: { title, description, siteName: "Event Discovery", type: "website", images },
+    openGraph: { title, description, siteName: SITE_TITLE, type: "website", images },
     twitter: { card: images ? "summary_large_image" : "summary", title, description, images },
   };
 }

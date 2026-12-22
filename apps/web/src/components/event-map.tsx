@@ -26,7 +26,7 @@ import { latBelow, MAP_BOTTOM_PX, NEXT_SNAP, SNAP_CLASS, snapHeights, TOP_BAR_PX
 import { groupByLocation, type VenueGroup } from "@/lib/venue-groups";
 import { ClusteredEventMarkers } from "./clustered-markers";
 import { EventDetail } from "./event-detail";
-import { formatCount } from "./event-format";
+import { eventTitle, formatCount, SITE_TITLE } from "./event-format";
 import { EventList } from "./event-list";
 import { FiltersPanel } from "./filters-panel";
 import { FiltersScreen } from "./filters-screen";
@@ -225,6 +225,16 @@ function Discovery({
   useLayoutEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = eventId ? 0 : listScroll.current;
   }, [eventId, scrollRef]);
+
+  // Opening and closing an event doesn't load a page, so the tab's title is kept in step here.
+  const tabTitle = detail ? `${eventTitle(detail)} · ${SITE_TITLE}` : null;
+  useEffect(() => {
+    if (!tabTitle) return;
+    document.title = tabTitle;
+    return () => {
+      document.title = SITE_TITLE;
+    };
+  }, [tabTitle]);
 
   const onMapIdle = useCallback(
     (b: BBox) => {
