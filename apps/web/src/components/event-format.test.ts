@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatPrice } from "./event-format";
+import { directionsHref, formatPrice, formatWhen } from "./event-format";
 
 describe("formatPrice", () => {
   it("handles unknown, free, single and ranged prices", () => {
@@ -8,5 +8,21 @@ describe("formatPrice", () => {
     expect(formatPrice({ priceMin: "25", priceMax: "25" })).toBe("$25");
     expect(formatPrice({ priceMin: "18", priceMax: "22.5" })).toBe("$18–$22.50");
     expect(formatPrice({ priceMin: "12", priceMax: null })).toBe("$12");
+  });
+});
+
+describe("formatWhen", () => {
+  it("uses the event's local time wherever it runs", () => {
+    expect(formatWhen("2026-12-23T01:00:00.000Z")).toBe("Tue, Dec 22, 8:00 PM");
+  });
+});
+
+describe("directionsHref", () => {
+  it("prefers the address, and falls back to coordinates", () => {
+    const at = { lat: 39.95, lng: -75.16 };
+    expect(directionsHref({ ...at, venueName: "LOVE Park", venueAddress: "1599 JFK Blvd" })).toContain(
+      "destination=LOVE%20Park%2C%201599%20JFK%20Blvd",
+    );
+    expect(directionsHref({ ...at, venueName: "Somewhere", venueAddress: null })).toContain("destination=39.95%2C-75.16");
   });
 });

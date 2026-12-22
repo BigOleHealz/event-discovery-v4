@@ -67,7 +67,7 @@ export function AccountMenu({ name, signInEnabled }: { name: string | null; sign
             <button
               type="button"
               className={ITEM}
-              onClick={() => authClient.signIn.social({ provider: "google", callbackURL: "/" })}
+              onClick={() => authClient.signIn.social({ provider: "google", callbackURL: window.location.pathname })}
             >
               Sign in with Google
             </button>

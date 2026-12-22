@@ -6,6 +6,7 @@ import { events, rsvps, userCategoryPrefs, venues } from "./schema";
 import {
   DEFAULT_TIME_ZONE,
   hoursForTimeOfDay,
+  type EventDetails,
   type EventSearch,
   type MapEvent,
   type RecommendedEvent,
@@ -42,6 +43,16 @@ export async function findEventsInBounds(db: Database, q: EventSearch): Promise<
     .limit(Math.min(q.limit ?? 500, 2000));
 
   return rows.map(toMapEvent);
+}
+
+/** One event by id, whatever its date or status. Null when there is no such event. */
+export async function findEventById(db: Database, id: string): Promise<EventDetails | null> {
+  const [row] = await db
+    .select({ ...mapEventColumns, status: events.status })
+    .from(events)
+    .leftJoin(venues, eq(events.venueId, venues.id))
+    .where(eq(events.id, id));
+  return row ? toMapEvent(row) : null;
 }
 
 /** Start-hour condition for the given windows, or null when they don't narrow anything. */
