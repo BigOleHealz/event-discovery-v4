@@ -33,16 +33,41 @@ function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 }
 
-export function inviteEmail(input: InviteMessageInput): { subject: string; html: string; text: string } {
+/** `when` and `where` are ready to show. Spell the date out: "Today" is wrong by the time it is read. */
+export type InviteEmailInput = InviteMessageInput & { when?: string | null; where?: string | null };
+
+export function inviteEmail(input: InviteEmailInput): { subject: string; html: string; text: string } {
   const subject = input.eventTitle
     ? `${input.inviterName} invited you to ${input.eventTitle}`
     : `${input.inviterName} invited you to Event Discovery`;
   const what = input.eventTitle ? `<strong>${escapeHtml(input.eventTitle)}</strong>` : "Event Discovery";
-  const html = `<p>${escapeHtml(input.inviterName)} invited you to ${what}.</p><p><a href="${escapeHtml(input.url)}">Open your invite</a></p>`;
-  return { subject, html, text: inviteText(input) };
+  const details = [input.when, input.where].filter((d) => d != null);
+  const why = `You got this email because ${input.inviterName} entered your address to invite you. You haven't been added to a mailing list.`;
+  const html = [
+    `<p>${escapeHtml(input.inviterName)} invited you to ${what}.</p>`,
+    details.length > 0 && `<p>${details.map(escapeHtml).join("<br>")}</p>`,
+    `<p><a href="${escapeHtml(input.url)}">Open your invite</a></p>`,
+    `<p><small>${escapeHtml(why)}</small></p>`,
+  ]
+    .filter(Boolean)
+    .join("");
+  const text = [inviteText(input), details.join("\n"), why].filter(Boolean).join("\n\n");
+  return { subject, html, text };
 }
 
 export const EMAIL_NOT_CONFIGURED = "Email invites aren't set up on this site yet. Share the link or text it instead.";
+
+/** Most invite emails in any 24 hours. Resend's free plan stops at 100 a day for the whole site. */
+export const EMAILS_PER_PERSON = 20;
+export const EMAILS_PER_SITE = 90;
+
+/** Why the emails weren't sent: how many the person has left, or "site" when everyone's are used up. */
+export function emailLimitMessage(left: number | "site"): string {
+  const instead = "Share the link or text it instead.";
+  if (left === "site") return `We can't send that many more invite emails today. ${instead}`;
+  if (left <= 0) return `You've sent ${EMAILS_PER_PERSON} invite emails in the last day, which is the limit. ${instead}`;
+  return `You can email ${left} more ${left === 1 ? "friend" : "friends"} today, so nothing was sent. Remove some addresses, or share the link instead.`;
+}
 
 export const createInviteSchema = z.discriminatedUnion("channel", [
   z.object({

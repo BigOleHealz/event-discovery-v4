@@ -1,27 +1,48 @@
 import "server-only";
-import { and, desc, eq, isNotNull, isNull, ne, schema, sql } from "@event-discovery/db";
+import { and, desc, eq, gt, isNotNull, isNull, ne, schema, sql } from "@event-discovery/db";
 import { getDb } from "./db";
 import { inviteEventState, type InviteEvent } from "./invite-event";
-import { generateInviteToken } from "./invite-links";
+import { EMAILS_PER_PERSON, EMAILS_PER_SITE, emailLimitMessage, generateInviteToken } from "./invite-links";
 
 const { invites, rsvps, events, user, venues } = schema;
 
 type EventRef = Pick<InviteEvent, "id" | "title">;
 
-/** Records an invite that is being emailed now. */
-export async function createEmailInvite(input: { inviterId: string; event: EventRef | null; recipient: string }) {
-  const [row] = await getDb()
-    .insert(invites)
-    .values({
-      token: generateInviteToken(),
-      inviterId: input.inviterId,
-      eventId: input.event?.id ?? null,
-      eventTitle: input.event?.title ?? null,
-      channel: "email",
-      recipient: input.recipient,
-    })
-    .returning();
-  return row;
+/**
+ * Records one invite per address, ready to be emailed, or none and a `limit` message when that
+ * would go over a daily limit. Delete an invite whose email fails, so that it isn't counted.
+ */
+export async function createEmailInvites(input: { inviterId: string; event: EventRef | null; recipients: string[] }) {
+  const { inviterId, event, recipients } = input;
+  return getDb().transaction(async (tx) => {
+    // One request at a time, or two at once could both fit under the same limit.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('invite-email-limit'))`);
+    const [used] = await tx
+      .select({
+        site: sql<number>`count(*)::int`,
+        person: sql<number>`(count(*) filter (where ${invites.inviterId} = ${inviterId}))::int`,
+      })
+      .from(invites)
+      .where(and(eq(invites.channel, "email"), gt(invites.createdAt, sql`now() - interval '24 hours'`)));
+    const personLeft = EMAILS_PER_PERSON - used.person;
+    if (recipients.length > personLeft) return { limit: emailLimitMessage(personLeft) };
+    if (recipients.length > EMAILS_PER_SITE - used.site) return { limit: emailLimitMessage("site") };
+
+    const created = await tx
+      .insert(invites)
+      .values(
+        recipients.map((recipient) => ({
+          token: generateInviteToken(),
+          inviterId,
+          eventId: event?.id ?? null,
+          eventTitle: event?.title ?? null,
+          channel: "email" as const,
+          recipient,
+        })),
+      )
+      .returning({ id: invites.id, token: invites.token, recipient: invites.recipient });
+    return { invites: created.map((i) => ({ ...i, recipient: i.recipient! })) };
+  });
 }
 
 export async function deleteInvite(id: string) {
