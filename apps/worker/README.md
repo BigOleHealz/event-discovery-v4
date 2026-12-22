@@ -1,8 +1,8 @@
 # Ingestion worker
 
 Pulls upcoming Philadelphia events from the enabled sources, places them on the map and stores them.
-Runs as a Render cron job (`render.yaml` at the repo root, built from `apps/worker/Dockerfile`, which
-includes Chromium), never on Vercel.
+Runs every day on GitHub Actions (`.github/workflows/import.yml`, see [the daily import](../../docs/daily-import.md)),
+never on Vercel.
 
 ```bash
 pnpm worker                              # every enabled source that has an adapter
@@ -12,7 +12,8 @@ pnpm worker --days 30                    # how far ahead to ingest (default 90)
 ```
 
 The run ends with a table per source and exits non-zero when a source fails or returns no
-upcoming events, so the cron job's failure alert is also the "a source went quiet" alert.
+upcoming events, so the workflow's failure alert is also the "a source went quiet" alert.
+The "venues with 0" column names single venues that gave nothing while the rest of their source worked.
 Each run also records `last_run_at`, `last_status` and `last_event_count` on the `sources` row.
 
 ## Sources
@@ -27,7 +28,7 @@ Each run also records `last_run_at`, `last_status` and `last_event_count` on the
 | `axs-venues` | AEG Presents venues (Union Transfer, Franklin Music Hall): the public `events.json` their own calendar pages load (`src/sources/philly-aeg.ts`) | nothing |
 | `city-winery` | The public JSON API City Winery's events page loads (schema.org Events, one per set) | nothing |
 | `rendered-venues` | Same as `ensemble-arts` for the Arden (follows its production pages), the Suzanne Roberts Theatre's events page and PhilaMOCA | Chromium; `ANTHROPIC_API_KEY` |
-| `ensemble-arts` | Pages whose listings need JavaScript (`src/sources/philly-rendered.ts`): rendered in headless Chromium, then JSON-LD if the rendered page has it, otherwise Claude (Haiku 5.5) extracts the events from the page text | Chromium (the Docker image has it); `ANTHROPIC_API_KEY` for pages without JSON-LD |
+| `ensemble-arts` | Pages whose listings need JavaScript (`src/sources/philly-rendered.ts`): rendered in headless Chromium, then JSON-LD if the rendered page has it, otherwise Claude (Haiku 5.5) extracts the events from the page text | Chromium; `ANTHROPIC_API_KEY` for pages without JSON-LD |
 
 The HTTP client honours robots.txt `Disallow` and `Crawl-delay` (capped at 60 s) for crawled pages.
 Brooklyn Bowl and Walnut Street Theatre sell through Ticketmaster and rate-limit crawlers, so they
@@ -51,7 +52,8 @@ patterns, venue list, search radius) can be overridden per deploy through `sourc
    Claude Haiku 5.5 in batches of 25 for the rest, then `other`.
 4. **Place**: find or create the venue. The `venues` table is the geocode cache: a venue is geocoded once
    (Google Geocoding, results more than 60 km from City Hall are rejected), and a failed lookup isn't
-   retried for 30 days. Events with no coordinates are skipped.
+   retried for 30 days. Events with no coordinates are skipped. A run stops looking places up after
+   `GEOCODE_MAX_PER_RUN` (200) or when Google's daily limit is reached, and the next run carries on.
 5. **Dedupe and upsert** (`src/pipeline/store.ts`): same `(source, externalId)` → update; otherwise an
    event from another source within 250 m and 90 minutes with a similar title → merge; otherwise insert.
    When sources overlap, the higher-priority one owns the fields (Ticketmaster, then venue sites, then

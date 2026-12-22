@@ -3,7 +3,7 @@ import type { CategoryId } from "@event-discovery/db/categories";
 import type { NormalizedEvent } from "@event-discovery/db/types";
 import { sameStreetAddress } from "../lib/address";
 import { normalizeTitle, titleSimilarity } from "../lib/text";
-import { distanceKm, type Geocoder, inServiceArea } from "./geocode";
+import { distanceKm, type Geocoder, GeocodingUnavailable, inServiceArea } from "./geocode";
 
 const { events, eventSources, venues } = schema;
 
@@ -89,8 +89,9 @@ export function createVenueResolver(db: Database, geocode: Geocoder | undefined,
         point = await geocode(query);
         if (!point) log(`geocode: no match in service area for "${query}"`);
       } catch (err) {
-        log(`geocode failed for "${query}": ${(err as Error).message}`);
-        return null; // transient; try again next run
+        // Not marked as tried, so the next run tries again. The run reports a used-up limit once.
+        if (!(err instanceof GeocodingUnavailable)) log(`geocode failed for "${query}": ${(err as Error).message}`);
+        return null;
       }
       await db.update(venues).set({ geocodedAt: new Date() }).where(eq(venues.id, row.id));
     }

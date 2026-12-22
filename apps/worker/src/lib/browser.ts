@@ -18,8 +18,8 @@ export type RenderedPage = {
 };
 
 /**
- * One headless Chromium per run, opened on first use. Runs on Render (Docker image with
- * Chromium), never on Vercel. Images, fonts and media are not downloaded.
+ * One headless Chromium per run, opened on first use. Runs on GitHub Actions, never on
+ * Vercel. Images, fonts and media are not downloaded.
  */
 export class PageRenderer {
   private browser: Promise<Browser> | null = null;

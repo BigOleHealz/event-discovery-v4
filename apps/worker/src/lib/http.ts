@@ -8,8 +8,13 @@ export class HttpError extends Error {
     readonly status: number,
     readonly url: string,
   ) {
-    super(`HTTP ${status} for ${url}`);
+    super(`HTTP ${status} for ${redactUrl(url)}`);
   }
+}
+
+/** Hide API keys in a URL's query. Error messages reach public run logs and the `sources` table. */
+export function redactUrl(url: string): string {
+  return url.replace(/([?&](?:api_?key|key|token)=)[^&#]*/gi, "$1***");
 }
 
 export class RobotsDisallowedError extends Error {
