@@ -7,25 +7,34 @@ import { getDb } from "./db";
 
 export const googleConfigured = Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
 
-export const auth = betterAuth({
-  database: drizzleAdapter(getDb(), {
-    provider: "pg",
-    schema: {
-      user: schema.user,
-      session: schema.session,
-      account: schema.account,
-      verification: schema.verification,
-    },
-  }),
-  socialProviders: googleConfigured
-    ? {
-        google: {
-          clientId: process.env.GOOGLE_CLIENT_ID!,
-          clientSecret: process.env.GOOGLE_CLIENT_SECRET!,
-        },
-      }
-    : {},
-  plugins: [nextCookies()],
-});
+function createAuth() {
+  return betterAuth({
+    database: drizzleAdapter(getDb(), {
+      provider: "pg",
+      schema: {
+        user: schema.user,
+        session: schema.session,
+        account: schema.account,
+        verification: schema.verification,
+      },
+    }),
+    socialProviders: googleConfigured
+      ? {
+          google: {
+            clientId: process.env.GOOGLE_CLIENT_ID!,
+            clientSecret: process.env.GOOGLE_CLIENT_SECRET!,
+          },
+        }
+      : {},
+    plugins: [nextCookies()],
+  });
+}
 
-export type Session = typeof auth.$Infer.Session;
+let instance: ReturnType<typeof createAuth> | undefined;
+
+/** Created on first use, so building the app doesn't need a database (Vercel previews have none). */
+export function getAuth() {
+  return (instance ??= createAuth());
+}
+
+export type Session = ReturnType<typeof createAuth>["$Infer"]["Session"];

@@ -1,8 +1,8 @@
 import type { EventDetails } from "@event-discovery/db/types";
-import { headers } from "next/headers";
 import Link from "next/link";
 import { cache, Suspense, type ReactNode } from "react";
-import { auth, googleConfigured } from "@/lib/auth";
+import { googleConfigured } from "@/lib/auth";
+import { getSessionUser } from "@/lib/invite-session";
 import { AccountMenu } from "./account-menu";
 import { EventMap } from "./event-map";
 import { SignInButton, SignOutButton } from "./user-menu";
@@ -46,10 +46,7 @@ export function Discovery({ initialEvent }: { initialEvent?: EventDetails }) {
 }
 
 /** Shared by the desktop header and the phone account button, so one page load checks the session once. */
-const getUserName = cache(async () => {
-  const session = await auth.api.getSession({ headers: await headers() });
-  return session?.user.name ?? null;
-});
+const getUserName = cache(async () => (await getSessionUser())?.name ?? null);
 
 async function UserMenu() {
   const name = await getUserName();

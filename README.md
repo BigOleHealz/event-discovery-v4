@@ -2,6 +2,8 @@
 
 Map-based event discovery: opens on your location, shows real upcoming events as colour-coded pins, filters by category, date, time and distance, and lets you invite friends and track who you brought.
 
+Live at **https://event-discovery-v4.vercel.app**
+
 - [Build plan](docs/plan.md)
 - [Philadelphia event sources](docs/philadelphia-sources.md)
 
@@ -47,7 +49,7 @@ Three commands fill or clean the database:
 
 ## Deploy
 
-See [docs/deploy.md](docs/deploy.md) for the hosted database.
+See [docs/deploy.md](docs/deploy.md) for the hosted database and the live website's settings.
 
-- **Web:** Vercel project with root directory `apps/web`. Set the `.env` variables there, with `DATABASE_URL` pointing at Neon (pooled URL plus `DATABASE_PREPARE=false`) and `BETTER_AUTH_URL` set to the site URL. Add the production redirect URI to the Google OAuth client.
+- **Web:** Vercel project with root directory `apps/web`. Set the `.env` variables there, with `DATABASE_URL` pointing at Neon (pooled URL plus `DATABASE_PREPARE=false`) and `BETTER_AUTH_URL` set to the site URL. Add the production redirect URI to the Google OAuth client. Merging to `main` deploys to production.
 - **Worker:** a daily GitHub Actions workflow that installs Chromium and runs `pnpm worker`, with `DATABASE_URL` and the API keys as repository secrets. See [the daily import](docs/daily-import.md).
