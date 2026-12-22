@@ -6,7 +6,7 @@ Read `docs/plan.md` for scope and `docs/philadelphia-sources.md` for event sourc
 
 - `apps/web`: Next.js 16 app (map UI, API routes, Better Auth). Deploys to Vercel with root directory `apps/web`.
   Next 16 differs from older versions: read `apps/web/AGENTS.md` and `apps/web/node_modules/next/dist/docs/` before writing Next code. `cacheComponents` is on, so request-time reads (`headers()`, `cookies()`) must sit inside `<Suspense>`.
-- `apps/worker`: ingestion worker. Runs on a schedule on Render, never on Vercel. Adapters implement `SourceAdapter` in `src/adapters/types.ts` and emit `NormalizedEvent`.
+- `apps/worker`: ingestion worker. Runs on a daily GitHub Actions schedule (being set up in issue #35), never on Vercel. Adapters implement `SourceAdapter` in `src/adapters/types.ts` and emit `NormalizedEvent`.
 - `packages/db`: Drizzle schema, migrations, seed, shared types and queries. The single source of truth for data shapes.
 
 ## Rules
