@@ -40,4 +40,4 @@ Other commands: `pnpm test`, `pnpm typecheck`, `pnpm lint`, `pnpm build`, `pnpm 
 ## Deploy
 
 - **Web:** Vercel project with root directory `apps/web`. Set the `.env` variables there, with `DATABASE_URL` pointing at Neon (pooled URL plus `DATABASE_PREPARE=false`) and `BETTER_AUTH_URL` set to the site URL. Add the production redirect URI to the Google OAuth client.
-- **Worker:** a daily GitHub Actions workflow that installs Chromium and runs `pnpm worker`, with `DATABASE_URL` and the API keys as repository secrets. Being set up in [#35](https://github.com/BigOleHealz/event-discovery-v4/issues/35), which also removes the unused `render.yaml`.
+- **Worker:** a daily GitHub Actions workflow that installs Chromium and runs `pnpm worker`, with `DATABASE_URL` and the API keys as repository secrets. See [the daily import](docs/daily-import.md).

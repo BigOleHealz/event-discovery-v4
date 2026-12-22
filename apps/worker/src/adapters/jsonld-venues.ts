@@ -66,6 +66,7 @@ export function jsonLdVenuesAdapter(sourceId: string, defaults: VenuePage[]): So
           }
         }
         if (failed && count === 0) failures++;
+        ctx.reportVenue(venue.name, count);
         ctx.log(`${venue.name}: ${count} events${venue.detailLinks ? ` from ${unique.length} event pages` : ""}`);
       }
       if (failures === venues.length && venues.length > 0) throw new Error("every venue page failed to load");

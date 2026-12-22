@@ -84,7 +84,7 @@ describe("LLM-extracted events", () => {
   });
 });
 
-/** Needs a Chromium for Playwright (the Render image has one). Set RUN_BROWSER_TESTS=1 to run. */
+/** Needs a Chromium for Playwright (`pnpm exec playwright install chromium`). Set RUN_BROWSER_TESTS=1 to run. */
 describe.skipIf(!process.env.RUN_BROWSER_TESTS)("headless rendering", () => {
   let server: Server;
   let base: string;
