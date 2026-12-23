@@ -109,6 +109,11 @@ describe("free library rss", () => {
     expect(events[0]!.description).toBe("Chair Yoga is a form of yoga that uses a chair as the main prop versus a traditional mat.");
   });
 
+  it("reads entities that lost their ampersand", () => {
+    const xml = fixture("free-library.xml").replace("Chair Yoga is a form", "Spin Go#39;s yoga, bus #39; it is a form");
+    expect(parseFreeLibraryRss(xml)[0]!.description).toMatch(/^Spin Go's yoga, bus #39; it is/);
+  });
+
   it("keeps dashes that belong to the title", () => {
     expect(events[1]!.title).toBe("English Conversation Group - Intermediate+");
     expect(events[1]!.categoryId).toBe("education-talks");
