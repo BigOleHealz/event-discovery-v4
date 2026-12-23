@@ -28,6 +28,7 @@ Each run also records `last_run_at`, `last_status` and `last_event_count` on the
 | `axs-venues` | AEG Presents venues (Union Transfer, Franklin Music Hall): the public `events.json` their own calendar pages load (`src/sources/philly-aeg.ts`). The Keswick Theatre has no such file, so its list page is read instead (`format: "html"`) | nothing |
 | `city-winery` | The public JSON API City Winery's events page loads (schema.org Events, one per set) | nothing |
 | `penn-museum` | The museum's calendar pages (HTML). Reads events with exact dates; skips "select dates" listings, virtual events and those only for Penn students or teachers | nothing |
+| `colonial-theatre` | The public WordPress data the theatre's own calendar page loads: concerts, talks and films. Films have dates but no times, because the ticketing feed with their times refuses crawlers | nothing |
 | `rendered-venues` | Same as `ensemble-arts` for the Arden (follows its production pages), the Suzanne Roberts Theatre's events page and PhilaMOCA | Chromium; `ANTHROPIC_API_KEY` |
 | `ensemble-arts` | Pages whose listings need JavaScript (`src/sources/philly-rendered.ts`): rendered in headless Chromium, then JSON-LD if the rendered page has it, otherwise Claude (Haiku 5.5) extracts the events from the page text | Chromium; `ANTHROPIC_API_KEY` for pages without JSON-LD |
 

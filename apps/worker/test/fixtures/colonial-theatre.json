@@ -1,0 +1,234 @@
+{
+ "events": [
+  {
+   "id": 28628,
+   "link": "https://thecolonialtheatre.com/events/live-music/steel-pulse-reggae-against-racism-world-tour-2026/",
+   "title": {
+    "rendered": "Steel Pulse “Reggae Against Racism” World Tour 2026"
+   },
+   "class_list": [
+    "post-28628",
+    "events",
+    "type-events",
+    "status-publish",
+    "hentry",
+    "event-type-live-music"
+   ],
+   "acf": {
+    "event_date_open": "20270410",
+    "event_date_close": "20270410",
+    "event_pres_text": "Rising Sun Presents",
+    "event_manualdate": "Saturday, April 10, 2027 | 8:00 PM",
+    "event_eventdates": null,
+    "event_about": "<p style=\"text-align: left;\"><span class=\"lgr\">Steel Pulse Announces “Reggae Against Racism” World Tour 2026 </span></p>\r\n<p style=\"text-align: left;\"><span class=\"lgr\">Birmingham, UK — Legendary root"
+   }
+  },
+  {
+   "id": 28334,
+   "link": "https://thecolonialtheatre.com/events/live-music/johnnyswim-one-day-worktapes-tour/",
+   "title": {
+    "rendered": "JOHNNYSWIM One Day Worktapes Tour"
+   },
+   "class_list": [
+    "post-28334",
+    "events",
+    "type-events",
+    "status-publish",
+    "hentry",
+    "event-type-live-music"
+   ],
+   "acf": {
+    "event_date_open": "20270205",
+    "event_date_close": "20270205",
+    "event_pres_text": "Rising Sun Presents",
+    "event_manualdate": "Friday, February 5th | 8:00 PM",
+    "event_eventdates": [
+     {
+      "event_eventdate": "20270205"
+     }
+    ],
+    "event_about": "JOHNNYSWIM, composed of the magnetic duo Abner Ramirez and Amanda Sudano Ramirez, effortlessly enthralls audiences with their heartfelt melodies, intertwining personal experiences and imaginative tale"
+   }
+  },
+  {
+   "id": 28444,
+   "link": "https://thecolonialtheatre.com/events/guest-presentations/pam-jenoff-author-of-the-society-of-forgotten-wives-live-in-phoenixville/",
+   "title": {
+    "rendered": "Pam Jenoff, Author of The Society of Forgotten Wives: Live in Phoenixville"
+   },
+   "class_list": [
+    "post-28444",
+    "events",
+    "type-events",
+    "status-publish",
+    "hentry",
+    "event-type-guest-presentations"
+   ],
+   "acf": {
+    "event_date_open": "20270210",
+    "event_date_close": "20270210",
+    "event_pres_text": "Reads & Company Presents",
+    "event_manualdate": "Wed, Feb 10, 2027 \r\nWhite Rabbit Theatre 6:30 PM",
+    "event_eventdates": [
+     {
+      "event_eventdate": "20270210"
+     }
+    ],
+    "event_about": "<div class=\"StructuredModuleRenderer-module-scss-module__TCY_4G__structuredContent StructuredModuleRenderer-module-scss-module__TCY_4G__text\" data-testid=\"text-content\">\r\n<div>\r\n\r\nJoin us to Celebrate"
+   }
+  },
+  {
+   "id": 28440,
+   "link": "https://thecolonialtheatre.com/events/live-music/stage-door-series-lets-go-to-the-movies/",
+   "title": {
+    "rendered": "Stage Door Series: Let&#8217;s Go to the Movies!"
+   },
+   "class_list": [
+    "post-28440",
+    "events",
+    "type-events",
+    "status-publish",
+    "hentry",
+    "event-type-live-music",
+    "event-type-live-theatre"
+   ],
+   "acf": {
+    "event_date_open": "20270130",
+    "event_date_close": "20270130",
+    "event_pres_text": "The Colonial Presents",
+    "event_manualdate": "",
+    "event_eventdates": [
+     {
+      "event_eventdate": "20270130"
+     }
+    ],
+    "event_about": "<p data-pm-slice=\"1 1 []\"><em>Hello, gorgeous!</em></p>\r\nThe Stage Door Series is back, and it's rolling out the red carpet with <em>Let's Go to the Movies!</em>, a dazzling evening celebrating the ma"
+   }
+  },
+  {
+   "id": 27169,
+   "link": "https://thecolonialtheatre.com/events/blobfest/blobfest-2027/",
+   "title": {
+    "rendered": "BLOBFEST 2027"
+   },
+   "class_list": [
+    "post-27169",
+    "events",
+    "type-events",
+    "status-publish",
+    "hentry",
+    "event-type-blobfest"
+   ],
+   "acf": {
+    "event_date_open": "20270709",
+    "event_date_close": "20270711",
+    "event_pres_text": "",
+    "event_manualdate": "",
+    "event_eventdates": null,
+    "event_about": "See you in July!\r\n\r\n&nbsp;\r\n\r\n<em>Beware of the Blob.</em>"
+   }
+  },
+  {
+   "id": 28157,
+   "link": "https://thecolonialtheatre.com/events/colonial-events/the-phoenixville-christmas-spectacular-4/",
+   "title": {
+    "rendered": "The Phoenixville Christmas Spectacular"
+   },
+   "class_list": [
+    "post-28157",
+    "events",
+    "type-events",
+    "status-publish",
+    "hentry",
+    "event-type-colonial-events"
+   ],
+   "acf": {
+    "event_date_open": "20261205",
+    "event_date_close": "20261206",
+    "event_pres_text": "Feet First Dance Inc. & The Colonial Theatre Present",
+    "event_manualdate": "",
+    "event_eventdates": [
+     {
+      "event_eventdate": "20261205"
+     },
+     {
+      "event_eventdate": "20261206"
+     }
+    ],
+    "event_about": "Feet First Dance Inc. &amp; The Colonial Theatre are proud to partner again for The Phoenixville Christmas Spectacular! A joyous show centered on the magic of the holidays in our charming little town,"
+   }
+  }
+ ],
+ "films": [
+  {
+   "id": 28651,
+   "link": "https://thecolonialtheatre.com/films/art-house-cinema/solaris-1972/",
+   "title": {
+    "rendered": "Solaris (1972)"
+   },
+   "class_list": [
+    "post-28651",
+    "films",
+    "type-films",
+    "status-publish",
+    "hentry",
+    "film-category-art-house-cinema"
+   ],
+   "acf": {
+    "film_virtual_check": false,
+    "film_showdates": [
+     {
+      "film_showdate": "20270228"
+     }
+    ],
+    "film_info_genre": "Science Fiction",
+    "film_info_director": "Andrei Tarkovsky",
+    "film_info_runtime": "2h 47m"
+   }
+  },
+  {
+   "id": 28633,
+   "link": "https://thecolonialtheatre.com/films/new-release/dune-part-three-2026/",
+   "title": {
+    "rendered": "Dune: Part Three (2026)"
+   },
+   "class_list": [
+    "post-28633",
+    "films",
+    "type-films",
+    "status-publish",
+    "hentry",
+    "film-category-new-release"
+   ],
+   "acf": {
+    "film_virtual_check": false,
+    "film_showdates": [
+     {
+      "film_showdate": "20261218"
+     },
+     {
+      "film_showdate": "20261219"
+     },
+     {
+      "film_showdate": "20261220"
+     },
+     {
+      "film_showdate": "20261223"
+     },
+     {
+      "film_showdate": "20261226"
+     },
+     {
+      "film_showdate": "20261227"
+     },
+     {
+      "film_showdate": "20261230"
+     }
+    ],
+    "film_info_genre": "Sci-Fi / Action",
+    "film_info_director": "Denis Villeneuve",
+    "film_info_runtime": "2h 30m"
+   }
+  }
+ ]
+}
