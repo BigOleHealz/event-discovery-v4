@@ -202,6 +202,8 @@ export async function upsertEvent(
       await tx
         .update(events)
         .set({
+          // Listed again, by a source that doesn't own it.
+          status: sql`case when ${events.status} = 'unlisted' then ${fields.status}::event_status else ${events.status} end`,
           startsAt: knownStart(sql`${e.startsAt.toISOString()}::timestamptz`, sql`${events.startsAt}`),
           description: sql`coalesce(${events.description}, ${fields.description})`,
           endsAt: sql`coalesce(${events.endsAt}, ${fields.endsAt?.toISOString() ?? null}::timestamptz)`,

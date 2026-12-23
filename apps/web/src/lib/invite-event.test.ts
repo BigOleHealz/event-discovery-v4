@@ -21,9 +21,10 @@ describe("inviteEventState", () => {
     expect(inviteEventState(e, at("2026-12-22T23:00:00-05:00"))).toBe("open");
     expect(inviteEventState(e, at("2026-12-23T00:01:00-05:00"))).toBe("over");
   });
-  it("reports cancelled and postponed events", () => {
+  it("reports cancelled, postponed and unlisted events", () => {
     expect(inviteEventState({ ...show, status: "cancelled" }, at("2026-12-01T00:00:00Z"))).toBe("cancelled");
     expect(inviteEventState({ ...show, status: "postponed" }, at("2026-12-01T00:00:00Z"))).toBe("postponed");
+    expect(inviteEventState({ ...show, status: "unlisted" }, at("2026-12-01T00:00:00Z"))).toBe("unlisted");
   });
 });
 

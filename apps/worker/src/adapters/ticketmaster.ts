@@ -51,6 +51,7 @@ export const ticketmaster: SourceAdapter = {
         if (page + 1 >= totalPages) break;
         if ((page + 1) * PAGE_SIZE >= MAX_ITEMS_PER_QUERY) {
           ctx.log(`window ${tmDate(start)} has more than ${MAX_ITEMS_PER_QUERY} events; lower windowDays`);
+          ctx.reportUnread();
         }
       }
       start = end;

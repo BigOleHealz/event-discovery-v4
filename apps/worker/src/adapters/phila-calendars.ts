@@ -73,6 +73,7 @@ export const philaCalendars: SourceAdapter = {
         ctx.log(`calendar "${cal.name}" failed: ${(err as Error).message}`);
         // Seasonal calendars are often empty, so only a failed one is worth reporting.
         ctx.reportVenue(cal.name, 0);
+        ctx.reportUnread();
         continue;
       }
       yield* icalToEvents(text, cal, ctx.now, ctx.until);

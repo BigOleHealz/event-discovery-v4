@@ -5,6 +5,7 @@ import { createHttpClient } from "./lib/http";
 import { googleGeocoder, limitGeocoder } from "./pipeline/geocode";
 import { runSource, type SourceReport } from "./pipeline/run";
 import { createVenueResolver, regeocodeVenues } from "./pipeline/store";
+import { hideUnlisted } from "./pipeline/unlist";
 
 /**
  * Ingestion entry point, run on a schedule (.github/workflows/import.yml), never on Vercel.
@@ -78,6 +79,16 @@ for (const source of selected) {
   );
 }
 
+let hideFailed = false;
+if (!args["dry-run"]) {
+  try {
+    await hideUnlisted(db, reports, { now, until, log });
+  } catch (err) {
+    hideFailed = true;
+    log(`Hiding events that are no longer listed failed: ${(err as Error).message}`);
+  }
+}
+
 console.table(
   reports.map((r) => ({
     source: r.sourceId,
@@ -86,6 +97,7 @@ console.table(
     new: r.inserted,
     updated: r.updated,
     merged: r.merged,
+    unlisted: r.unlisted,
     "not upcoming": r.outOfWindow,
     "no location": r.noLocation,
     invalid: r.invalid,
@@ -103,5 +115,5 @@ if (stopped) log(`Geocoding stopped early: ${stopped.message}. Events at venues 
 await closeAdapters();
 await db.$client.end();
 // A used-up lookup limit sorts itself out tomorrow; a refused key doesn't.
-const failed = !selected.length || stopped?.reason === "refused" || reports.some((r) => r.status === "error" || r.status === "empty");
+const failed = !selected.length || hideFailed || stopped?.reason === "refused" || reports.some((r) => r.status === "error" || r.status === "empty");
 process.exitCode = failed ? 1 : 0;

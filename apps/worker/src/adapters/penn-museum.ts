@@ -27,6 +27,7 @@ export const pennMuseum: SourceAdapter = {
       cards += found.length;
       for (const card of found) events.push(...eventsFromPennCard(card, ctx.now));
       if (!html.includes(`start=${start + PAGE_SIZE}`)) break;
+      if (page === MAX_PAGES - 1) ctx.reportUnread();
     }
     ctx.log(`${events.length} events from ${cards} listings`);
     yield* uniqueByPerformance(events);

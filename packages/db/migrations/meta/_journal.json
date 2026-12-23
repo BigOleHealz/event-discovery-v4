@@ -15,6 +15,13 @@
       "when": 1797953059938,
       "tag": "0001_invite_sharing",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797983513109,
+      "tag": "0002_unlisted_status",
+      "breakpoints": true
     }
   ]
 }

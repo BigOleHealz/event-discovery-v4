@@ -38,6 +38,7 @@ export function jsonLdVenuesAdapter(sourceId: string, defaults: VenuePage[]): So
             html = await ctx.http.text(url, { signal: ctx.signal, respectRobots: true });
           } catch (err) {
             failed = true;
+            ctx.reportUnread(new URL(url).origin);
             ctx.log(`${venue.name}: ${(err as Error).message}`);
             continue;
           }
@@ -48,7 +49,9 @@ export function jsonLdVenuesAdapter(sourceId: string, defaults: VenuePage[]): So
             yield* events;
           }
         }
-        const unique = [...new Set(pages)].slice(0, venue.maxDetailPages ?? 80);
+        const linked = [...new Set(pages)];
+        const unique = linked.slice(0, venue.maxDetailPages ?? 80);
+        for (const url of linked.slice(unique.length)) ctx.reportUnread(url);
         const seen = new Set<string>();
         for (const url of unique) {
           let html: string;
@@ -56,9 +59,13 @@ export function jsonLdVenuesAdapter(sourceId: string, defaults: VenuePage[]): So
             html = await ctx.http.text(url, { signal: ctx.signal, respectRobots: true });
           } catch (err) {
             ctx.log(`${venue.name}: ${url}: ${(err as Error).message}`);
+            ctx.reportUnread(url);
             continue;
           }
-          for (const e of eventsFromHtml(html, url, venue)) {
+          const events = eventsFromHtml(html, url, venue);
+          // Still linked, so an event page without an event is a page we failed to understand.
+          if (!events.length) ctx.reportUnread(url);
+          for (const e of events) {
             if (seen.has(e.externalId)) continue;
             seen.add(e.externalId);
             count++;
@@ -66,6 +73,7 @@ export function jsonLdVenuesAdapter(sourceId: string, defaults: VenuePage[]): So
           }
         }
         if (failed && count === 0) failures++;
+        if (count === 0) ctx.reportUnread(new URL(venue.url).origin);
         ctx.reportVenue(venue.name, count);
         ctx.log(`${venue.name}: ${count} events${venue.detailLinks ? ` from ${unique.length} event pages` : ""}`);
       }

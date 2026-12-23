@@ -119,6 +119,15 @@ describe.skipIf(!process.env.DATABASE_URL)("invites", () => {
     expect(await getInviteStats(sam)).toMatchObject({ accepted: 0, broughtTotal: 0 });
   });
 
+  it("keeps the event on an invite after its venue stops listing it", async () => {
+    const token = await shared();
+    await acceptInvite(token, ana, true);
+    await setEvent({ status: "unlisted" });
+    expect((await getInviteByToken(token))?.event).toMatchObject({ title: event.title, status: "unlisted" });
+    expect(await getInviteStats(sam)).toMatchObject({ accepted: 1, broughtTotal: 1 });
+    expect(await acceptInvite(token, ben, true)).toBe("event-closed");
+  });
+
   const addresses = (n: number) => Array.from({ length: n }, (_, i) => `friend${i}@example.test`);
   const email = (inviterId: string, n: number) => createEmailInvites({ inviterId, event, recipients: addresses(n) });
 

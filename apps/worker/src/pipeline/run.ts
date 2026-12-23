@@ -21,12 +21,18 @@ export type SourceReport = {
   llmCategorized: number;
   /** Venues or feeds in this source that gave no events. */
   emptyVenues: string[];
+  /** Events hidden because this source stopped listing them. Filled in by `hideUnlisted`. */
+  unlisted: number;
+  /** Ids this run found, including events it could not store. */
+  seenIds: Set<string>;
+  /** `sourceUrl` prefixes this run could not read in full; "" is the whole source. */
+  unread: string[];
   ms: number;
 };
 
 export type RunOptions = {
   db: Database | null;
-  ctx: Omit<AdapterContext, "reportVenue">;
+  ctx: Omit<AdapterContext, "reportVenue" | "reportUnread">;
   resolveVenue: VenueResolver | null;
   dryRun: boolean;
 };
@@ -36,7 +42,7 @@ export async function runSource(adapter: SourceAdapter, source: SourceRow, opts:
   const started = Date.now();
   const report: SourceReport = {
     sourceId: source.id, status: "ok", fetched: 0, invalid: 0, outOfWindow: 0, noLocation: 0,
-    inserted: 0, updated: 0, merged: 0, llmCategorized: 0, emptyVenues: [], ms: 0,
+    inserted: 0, updated: 0, merged: 0, llmCategorized: 0, emptyVenues: [], unlisted: 0, seenIds: new Set(), unread: [], ms: 0,
   };
   const log = (m: string) => opts.ctx.log(`[${source.id}] ${m}`);
   const ctx: AdapterContext = {
@@ -45,6 +51,7 @@ export async function runSource(adapter: SourceAdapter, source: SourceRow, opts:
     reportVenue: (name, count) => {
       if (count === 0) report.emptyVenues.push(name);
     },
+    reportUnread: (url = "") => void report.unread.push(url),
   };
 
   try {
@@ -54,6 +61,9 @@ export async function runSource(adapter: SourceAdapter, source: SourceRow, opts:
       const parsed = normalizedEventSchema.safeParse(item);
       if (!parsed.success) {
         report.invalid++;
+        const id = (item as { externalId?: unknown }).externalId;
+        if (typeof id === "string") report.seenIds.add(id);
+        else report.unread.push("");
         if (report.invalid <= 3) log(`invalid event "${String((item as { title?: unknown }).title)}": ${parsed.error.issues[0]?.message}`);
         continue;
       }
@@ -63,6 +73,7 @@ export async function runSource(adapter: SourceAdapter, source: SourceRow, opts:
         report.outOfWindow++;
         continue;
       }
+      report.seenIds.add(e.externalId);
       batch.push(e);
     }
 

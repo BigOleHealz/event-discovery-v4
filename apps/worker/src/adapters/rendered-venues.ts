@@ -3,7 +3,7 @@ import type { PageRenderer, RenderOptions } from "../lib/browser";
 import { cleanTitle, cleanUrl, excerpt } from "../lib/text";
 import { parseLocalIso } from "../lib/time";
 import { categoryAtVenue } from "../pipeline/categorize";
-import { type ExtractedEvent, extractEventsWithLlm } from "../pipeline/extract";
+import { type ExtractedEvent, extractEventsWithLlm, MAX_CHARS } from "../pipeline/extract";
 import type { VenuePage } from "../sources/philly-venues";
 import { detailLinks, eventExternalId, eventsFromHtml, uniqueByPerformance } from "./jsonld-venues";
 import { type AdapterContext, type SourceAdapter, SourceSkipped } from "./types";
@@ -45,13 +45,16 @@ export function renderedVenuesAdapter(
           const events = await eventsFromVenue(sourceId, venue, getRenderer(), ctx);
           if (events === null) {
             needKey++;
+            ctx.reportUnread(new URL(venue.url).origin);
             continue;
           }
           ctx.log(`${venue.name}: ${events.length} events`);
+          if (!events.length) ctx.reportUnread(new URL(venue.url).origin);
           ctx.reportVenue(venue.name, events.length);
           yield* events;
         } catch (err) {
           failures++;
+          ctx.reportUnread(new URL(venue.url).origin);
           ctx.reportVenue(venue.name, 0);
           ctx.log(`${venue.name}: ${(err as Error).message.split("\n")[0]}`);
         }
@@ -75,7 +78,9 @@ async function eventsFromVenue(sourceId: string, venue: RenderedVenuePage, rende
       const list = await renderer.render(url, venue, ctx.signal);
       pages.push(...detailLinks(list.html, list.url, venue.detailLinks));
     }
-    urls = [...new Set(pages)].slice(0, venue.maxDetailPages ?? 20);
+    const linked = [...new Set(pages)];
+    urls = linked.slice(0, venue.maxDetailPages ?? 20);
+    for (const url of linked.slice(urls.length)) ctx.reportUnread(url);
     ctx.log(`${venue.name}: ${urls.length} show pages`);
   }
   for (const url of urls) {
@@ -94,7 +99,9 @@ async function eventsFromVenue(sourceId: string, venue: RenderedVenuePage, rende
       return null;
     }
     ctx.log(`${venue.name}: ${extracted.length} events extracted by Claude from ${page.text.length} characters`);
-    out.push(...uniqueByPerformance(extracted.map((e) => fromExtracted(sourceId, e, page.url, venue)).filter((e): e is NormalizedEvent => e !== null)));
+    const events = extracted.map((e) => fromExtracted(sourceId, e, page.url, venue)).filter((e): e is NormalizedEvent => e !== null);
+    if (!events.length || page.text.length > MAX_CHARS) ctx.reportUnread(page.url);
+    out.push(...uniqueByPerformance(events));
   }
   return out;
 }

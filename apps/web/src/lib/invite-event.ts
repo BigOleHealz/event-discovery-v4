@@ -7,7 +7,7 @@ export type InviteEvent = {
   title: string;
   startsAt: Date;
   endsAt: Date | null;
-  status: "scheduled" | "cancelled" | "postponed";
+  status: "scheduled" | "cancelled" | "postponed" | "unlisted";
   priceMin: string | null;
   priceMax: string | null;
   venueName: string | null;
@@ -17,7 +17,7 @@ export type InviteEvent = {
   lng: number;
 };
 
-export type InviteEventState = "open" | "over" | "cancelled" | "postponed";
+export type InviteEventState = "open" | "over" | "cancelled" | "postponed" | "unlisted";
 
 const HOUR = 3_600_000;
 
@@ -35,6 +35,7 @@ export const CLOSED_EVENT_NOTICE: Record<Exclude<InviteEventState, "open">, stri
   over: "This event is over.",
   cancelled: "This event was cancelled.",
   postponed: "This event was postponed, and there is no new date yet.",
+  unlisted: "This event is no longer listed. It may have moved or been cancelled, so check with the venue.",
 };
 
 /** "2026-12-22" in the launch city's time zone, so days compare as text. */

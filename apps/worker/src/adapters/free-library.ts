@@ -23,6 +23,8 @@ export const freeLibrary: SourceAdapter = {
   async *fetchEvents(source, ctx) {
     const cfg = { ...DEFAULTS, ...(source.config as Partial<FreeLibraryConfig>) };
     const seen = new Set<string>();
+    // Each feed holds only about ten events, so one that drops out was not necessarily removed.
+    ctx.reportUnread();
     for (const feed of cfg.feeds) {
       const xml = await ctx.http.text(feed, { signal: ctx.signal });
       for (const e of parseFreeLibraryRss(xml)) {
