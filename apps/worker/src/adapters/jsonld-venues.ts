@@ -133,6 +133,7 @@ export function normalizeJsonLdEvent(node: Record<string, unknown>, pageUrl: str
 
   const url = cleanUrl(str(node.url, "url") ?? str(node.url), pageUrl) ?? cleanUrl(str(node["@id"], "@id"), pageUrl);
   const place = placeOf(node.location);
+  if (venue.skip && [title, place?.name].some((s) => s && new RegExp(venue.skip!, "i").test(s))) return null;
   const offers = offersOf(node.offers, venue.zeroPriceUnknown);
   const status = String(node.eventStatus ?? "").toLowerCase();
 
@@ -210,6 +211,8 @@ function offersOf(value: unknown, zeroUnknown = false): Pick<NormalizedEvent, "p
   let currency: string | undefined;
   for (const o of list) {
     for (const key of ["price", "lowPrice", "highPrice"]) {
+      // "Free – 55": free for some people, such as members.
+      if (/\bfree\b/i.test(String(o[key] ?? ""))) prices.push(0);
       // One price, or a range written as text: "20 – 25".
       for (const m of String(o[key] ?? "").replace(/,(?=\d{3})/g, "").match(/\d+(?:\.\d+)?/g) ?? []) {
         if (!(zeroUnknown && Number(m) === 0)) prices.push(Number(m));

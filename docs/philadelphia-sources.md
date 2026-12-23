@@ -70,10 +70,10 @@ mostly add sports and big shows. It won’t fill outdoors, family or film, so th
 | 4 | Colonial Theatre, Phoenixville: concerts and classic films | The data its own calendar page loads. Film times are only in a ticketing feed that refuses crawlers | 20, plus 30 films | Low | Built ([#64](https://github.com/BigOleHealz/event-discovery-v4/issues/64)): `colonial-theatre` |
 | 5 | Every Free Library branch: storytimes, clubs, crafts, films, yoga, talks | The library’s own feed for each branch | About 435 | Low | Built ([#102](https://github.com/BigOleHealz/event-discovery-v4/issues/102)): `free-library` |
 | 6 | PhilaMOCA: cult films, poetry, small concerts | Plain HTML with exact dates | 38 | Low | Built ([#103](https://github.com/BigOleHealz/event-discovery-v4/issues/103)): `rendered-venues` |
-| 7 | Science History Institute and Scott Arboretum: tours, crafts, garden workshops | HTML list; iCal links. `robots.txt` and terms not checked yet | 28 and 12 on one page each | Low to medium | Waiting for network access ([#104](https://github.com/BigOleHealz/event-discovery-v4/issues/104)) |
+| 7 | Scott Arboretum, Swarthmore: garden tours, talks, workshops, children’s sessions | Event data on the list page | 33, after leaving out online and members-only events | Low | Built ([#104](https://github.com/BigOleHealz/event-discovery-v4/issues/104)): `jsonld-venues` |
 | 8 | Bartram’s Garden: free outdoor days | Same calendar plugin as the Schuylkill Center | 0 in winter | Low | Look again in March ([#65](https://github.com/BigOleHealz/event-discovery-v4/issues/65)) |
 
-Numbers 1 to 6 and 8 allow our crawler in `robots.txt`. With the first four, the map gains its first outdoors, family,
+All eight allow our crawler in `robots.txt`. With the first four, the map gains its first outdoors, family,
 community and film events. Sports stay missing, which is
 fine for now: Ticketmaster is low priority (Dec 23, 2026), because most people already hear about big games and shows.
 Local events that people wouldn’t otherwise find come first.
@@ -88,6 +88,7 @@ Local events that people wouldn’t otherwise find come first.
 | Philadelphia Museum of Art | [Its events page](https://www.philamuseum.org/events) lists only a standing tour |
 | Franklin Institute | [Its calendar](https://fi.edu/en/events-calendar) had two events, one for members only |
 | Ensemble Arts (Kimmel Center, Academy of Music) | Built, then turned off: its [terms](https://www.ensembleartsphilly.org/meta/terms-of-use) forbid automated access. Permission first ([#105](https://github.com/BigOleHealz/event-discovery-v4/issues/105)) |
+| Science History Institute | Its [terms](https://www.sciencehistory.org/terms-of-use/) forbid robots and any automated access without written consent, although `robots.txt` allows it ([#104](https://github.com/BigOleHealz/event-discovery-v4/issues/104)) |
 | More city calendars | Read 26 more of the city’s public calendars: nothing coming up except online classes and civic meetings |
 | Philadelphia Film Society | [Its site](https://filmadelphia.org) shows date ranges for series, not screening times |
 

@@ -4,7 +4,7 @@ import { normalizedEventSchema } from "@event-discovery/db/types";
 import { type AegEvent, eventsFromAegHtml, normalizeAegEvent } from "../src/adapters/aeg-venues";
 import { normalizeCityWineryEvent } from "../src/adapters/city-winery";
 import { type ColonialPost, colonialTheatre, eventsFromColonialPost } from "../src/adapters/colonial-theatre";
-import { detailLinks, normalizeJsonLdEvent } from "../src/adapters/jsonld-venues";
+import { detailLinks, eventsFromHtml, normalizeJsonLdEvent } from "../src/adapters/jsonld-venues";
 import { eventsFromPennCard } from "../src/adapters/penn-museum";
 import { sameStreetAddress } from "../src/lib/address";
 import { categoryAtVenue } from "../src/pipeline/categorize";
@@ -196,6 +196,32 @@ describe("Schuylkill Center", () => {
     expect(event("20 – 25")).toMatchObject({ priceMin: 20, priceMax: 25, categoryId: "family", description: "Nature play." });
     expect(event("$1,250.50")).toMatchObject({ priceMin: 1250.5, priceMax: 1250.5 });
     expect(event("0")).toMatchObject({ priceMin: 0, priceMax: 0 });
+  });
+});
+
+describe("Scott Arboretum", () => {
+  const venue = PHILLY_JSONLD_VENUES.find((v) => v.name === "Scott Arboretum")!;
+  const events = eventsFromHtml(fixture("scott-arboretum.html"), venue.url, venue);
+
+  it("leaves out online and members-only events", () => {
+    expect(events.map((e) => [e.title, e.startsAt.toISOString(), e.categoryId])).toEqual([
+      ["Nature Nook: Winter Session", "2027-01-15T15:00:00.000Z", "family"],
+      ["Nature Nook: Winter Session", "2027-01-15T16:00:00.000Z", "family"],
+      ["In-Person January Highlights Tour", "2027-01-17T17:30:00.000Z", "education-talks"],
+      ["Winter Celebration: Beauty is Therapy", "2027-02-07T20:00:00.000Z", "education-talks"],
+    ]);
+    for (const e of events) expect(normalizedEventSchema.safeParse(e).success).toBe(true);
+  });
+
+  it("reads a price that is free for some, and free events", () => {
+    expect(events[0]).toMatchObject({ priceMin: 0, priceMax: 55 });
+    expect(events[2]).toMatchObject({ priceMin: 0, priceMax: 0 });
+  });
+
+  it("puts events at the garden, except those held elsewhere", () => {
+    expect(events[0]!.venue).toMatchObject({ name: "Scott Arboretum", address: "500 College Ave", city: "Swarthmore", lat: 39.9061 });
+    expect(events[3]!.venue).toMatchObject({ name: "The Inn at Swarthmore", address: "10 South Chester Rd", city: "Swarthmore" });
+    expect(events[3]!.venue.lat).toBeUndefined();
   });
 });
 

@@ -6,7 +6,7 @@ import { z } from "zod";
 /** Ordered keyword rules; first match wins. Tested against titles plus a little description. */
 const RULES: [CategoryId, RegExp][] = [
   ["comedy", /\b(comedy|comedian|stand[- ]?up|improv|open mic comedy|roast)\b/i],
-  ["family", /\b(kids?|children'?s?|family|storytime|story time|toddlers?|preschool|puppet|santa|easter egg|after[- ]school|day[- ]off camp|summer camp)\b/i],
+  ["family", /\b(kids?|children'?s?|family|storytime|story time|toddlers?|preschool|puppet|santa|easter egg|after[- ]school|day[- ]off camp|summer camp|nature nook|school['’]s out)\b/i],
   ["festivals-fairs", /\b(festival|fest|fair|parade|carnival|block party|holiday market|christmas village|flea market)\b/i],
   ["food-drink", /\b(food|beer|wine|tasting|brunch|dinner|cocktail|brew|bbq|chef|cook(ing)?|culinary|happy hour)\b/i],
   ["sports", /\b(vs\.?|versus|game day|marathon|5k|10k|half marathon|tournament|76ers|eagles|phillies|flyers|union|wrestling|boxing|ufc)\b/i],
