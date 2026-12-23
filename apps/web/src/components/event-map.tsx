@@ -266,10 +266,10 @@ function Discovery({
     [eventId, setSnap],
   );
 
-  // Search results leave out the description and links, and Forward can lead to an event that is no longer in
+  // Search results and picks don't hold everything about an event, and Forward can lead to an event that is no longer in
   // memory: load the event in full.
   const [failedId, setFailedId] = useState<string | null>(null);
-  const missingId = eventId && detail?.description === undefined ? eventId : null;
+  const missingId = eventId && detail?.otherDates === undefined ? eventId : null;
   const onLoadFailed = useEffectEvent((id: string) => {
     if (detail) return setFailedId(id);
     setNotice("Couldn't open that event");
@@ -497,6 +497,7 @@ function Discovery({
               event={detail}
               loadFailed={failedId === detail.id && detail.description === undefined}
               onBack={leaveEventPath}
+              onOpen={openEvent}
               onRsvpChange={() => setRsvpVersion((v) => v + 1)}
             />
           ) : eventId ? (

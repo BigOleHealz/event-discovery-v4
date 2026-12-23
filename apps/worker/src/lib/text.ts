@@ -79,11 +79,15 @@ export function titleSimilarity(a: string, b: string): number {
   return shared / Math.min(ta.size, tb.size);
 }
 
-/** Absolute http(s) URL or undefined. Resolves relative URLs against `base`. */
+/** Absolute http(s) URL or undefined. Resolves relative URLs against `base`, and drops Google Calendar's redirect. */
 export function cleanUrl(value: unknown, base?: string): string | undefined {
   if (typeof value !== "string" || !value.trim()) return undefined;
   try {
     const url = new URL(value.trim().replace(/\\/g, "/"), base);
+    if (/^(www\.)?google\.com$/.test(url.hostname) && url.pathname === "/url") {
+      const target = cleanUrl(url.searchParams.get("q"));
+      if (target) return target;
+    }
     return url.protocol === "http:" || url.protocol === "https:" ? url.toString() : undefined;
   } catch {
     return undefined;

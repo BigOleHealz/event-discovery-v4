@@ -4,6 +4,7 @@ import { type NormalizedEvent, normalizedEventSchema } from "@event-discovery/db
 import type { AdapterContext, SourceAdapter, SourceRow } from "../adapters/types";
 import { SourceSkipped } from "../adapters/types";
 import { categorizeByRules, categorizeWithLlm } from "./categorize";
+import { isClosure, tidyTitle } from "./listing";
 import type { VenueResolver } from "./store";
 import { upsertEvent } from "./store";
 
@@ -56,6 +57,7 @@ export async function runSource(adapter: SourceAdapter, source: SourceRow, opts:
 
   try {
     const batch: NormalizedEvent[] = [];
+    let closures = 0;
     for await (const item of adapter.fetchEvents(source, ctx)) {
       report.fetched++;
       const parsed = normalizedEventSchema.safeParse(item);
@@ -68,6 +70,12 @@ export async function runSource(adapter: SourceAdapter, source: SourceRow, opts:
         continue;
       }
       const e = parsed.data;
+      // Not counted as seen, so that one stored before it became a closure is hidden in the end.
+      if (isClosure(e.title)) {
+        closures++;
+        continue;
+      }
+      e.title = tidyTitle(e.title, e.venue.name);
       // Keep events that are still running or start within the window.
       if ((e.endsAt ?? e.startsAt) < ctx.now || e.startsAt > ctx.until) {
         report.outOfWindow++;
@@ -76,6 +84,8 @@ export async function runSource(adapter: SourceAdapter, source: SourceRow, opts:
       report.seenIds.add(e.externalId);
       batch.push(e);
     }
+
+    if (closures) log(`left out ${closures} listings that only say the venue is closed or privately booked`);
 
     // Categories: adapter's own, then keyword rules, then Claude for the rest, then "other".
     const categorized = batch.map((e) => ({ ...e, categoryId: e.categoryId ?? categorizeByRules(e.title, e.description) }));

@@ -15,6 +15,9 @@ export function HomeShell({ children }: { children: ReactNode }) {
       <header className="hidden items-center justify-between border-b px-4 py-2 md:flex">
         <h1 className="text-lg font-semibold">Event Discovery</h1>
         <nav className="flex items-center gap-4">
+          <Link href="/my-events" className="whitespace-nowrap text-sm underline-offset-2 hover:underline">
+            My events
+          </Link>
           <Link href="/invite" className="whitespace-nowrap text-sm underline-offset-2 hover:underline">
             Invite friends
           </Link>

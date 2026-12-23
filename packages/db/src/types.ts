@@ -136,7 +136,11 @@ export type MapEvent = EventSummary & {
 };
 
 /** One event on its own page, which also shows events that are no longer on the map. */
-export type EventDetails = MapEvent & { status: "scheduled" | "cancelled" | "postponed" | "unlisted" };
+export type EventDetails = MapEvent & {
+  status: "scheduled" | "cancelled" | "postponed" | "unlisted";
+  /** The next times the same show is on at the same venue. */
+  otherDates: EventSummary[];
+};
 
 /** A "For you" pick: a map event plus its rank score and why it was picked. */
 export type RecommendedEvent = MapEvent & {
@@ -154,3 +158,6 @@ export const MAX_ARTIST_NAME = 80;
 export type UpcomingArtist = { name: string; nextStartsAt: string };
 
 export type RsvpStatus = "going" | "interested";
+
+/** An event the user answered, for their own list. */
+export type RsvpEvent = EventSummary & Pick<EventDetails, "venueAddress" | "status"> & { rsvp: RsvpStatus };
