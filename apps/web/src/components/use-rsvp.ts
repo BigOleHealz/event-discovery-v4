@@ -66,6 +66,7 @@ export function useRsvp(eventId: string, onChange?: () => void) {
       method: "PUT",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ status: next }),
+      keepalive: true, // the button already shows the answer, so people may leave at once
     }).catch(() => null);
     if (res?.ok) {
       setState((s) => ({ ...s, busy: false }));

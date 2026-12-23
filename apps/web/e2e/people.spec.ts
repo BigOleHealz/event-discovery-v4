@@ -23,10 +23,24 @@ test("signed out, I'm going leads to Google, and is saved on return", async ({ p
   await (await newPerson("Robin Reed")).signIn(context);
   await page.goto(eventUrl);
   await expect(goingButton(page)).toHaveAttribute("aria-pressed", "true");
+  await expect(goingButton(page)).toBeEnabled(); // saved
 
   await page.goto("/my-events");
   await expect(page.getByRole("link", { name: new RegExp(`${STANDUP}.*Going`) })).toBeVisible();
   await expectNoSidewaysScroll(page);
+});
+
+test("an answer is saved even when the visitor leaves at once", async ({ page, context, newPerson }) => {
+  await (await newPerson("Robin Reed")).signIn(context);
+  await openFromList(page, STANDUP);
+  const url = page.url();
+  await goingButton(page).click();
+  await page.goto("/my-events");
+  await expect(async () => {
+    await page.goto(url);
+    await expect(goingButton(page)).toBeEnabled();
+    await expect(goingButton(page)).toHaveAttribute("aria-pressed", "true", { timeout: 200 });
+  }).toPass({ timeout: 10_000 });
 });
 
 test("going back from Google leaves the button ready", async ({ page }) => {
