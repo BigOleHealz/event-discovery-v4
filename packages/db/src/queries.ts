@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray, lte, notExists, sql } from "drizzle-orm";
 import { isCategoryId } from "./categories";
 import type { Database } from "./client";
+import { matchKeywords } from "./keywords";
 import { categoryAffinity, rankRecommendations, type Candidate, type InterestSignals } from "./recommend";
 import { events, rsvps, userCategoryPrefs, venues } from "./schema";
 import {
@@ -38,6 +39,22 @@ export async function findEventsInBounds(db: Database, q: EventSearch): Promise<
 
   const where = and(...filters);
   const limit = Math.min(q.limit ?? MAX_SEARCH_EVENTS, MAX_SEARCH_EVENTS);
+  if (q.keywords !== undefined) {
+    // Matched here rather than in Postgres, whose typo matching needs an extension (pg_trgm). There is
+    // no limit on the rows read, so that the total is true. Timings are in the pull request for #66.
+    const candidates = await db
+      .select({ ...summaryColumns, description: events.description })
+      .from(events)
+      .leftJoin(venues, eq(events.venueId, venues.id))
+      .where(where)
+      .orderBy(asc(events.startsAt), asc(events.id));
+    const matches = matchKeywords(candidates, q.keywords);
+    return {
+      events: matches.slice(0, limit).map(({ description: _, ...summary }) => toIsoDates(summary)),
+      total: matches.length,
+    };
+  }
+
   const rows = await db
     .select(summaryColumns)
     .from(events)

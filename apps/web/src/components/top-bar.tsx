@@ -1,22 +1,24 @@
 "use client";
 
 import { CATEGORIES } from "@event-discovery/db/categories";
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { activeFilterCount, type DatePreset, type Filters } from "@/lib/filters";
-import { PLACE_MESSAGES } from "@/lib/places";
 import { CategoryChip, Chip } from "./chip";
 import type { SearchPlace } from "./filters-panel";
+import { SearchBox } from "./search-box";
 
 const QUICK_DATES: { id: DatePreset; label: string }[] = [
   { id: "today", label: "Today" },
   { id: "weekend", label: "This weekend" },
 ];
 
-/** Phones only: place search, the account button and quick filters, floating over the map. */
+/** Phones only: search, the account button and quick filters, floating over the map. */
 export function TopBar({
   filters,
   onChange,
   onOpenFilters,
+  keywords,
+  onSearchEvents,
   onSearchPlace,
   account,
   notice,
@@ -25,6 +27,8 @@ export function TopBar({
   filters: Filters;
   onChange: (f: Filters) => void;
   onOpenFilters: () => void;
+  keywords: string;
+  onSearchEvents: (keywords: string) => void;
   onSearchPlace: SearchPlace;
   account: ReactNode;
   /** One short message, shown under the quick filters so that it never moves them. */
@@ -35,7 +39,7 @@ export function TopBar({
   return (
     <div className="pointer-events-none absolute inset-x-0 top-0 z-20 pt-[calc(0.5rem+env(safe-area-inset-top))] md:hidden">
       <div className="flex items-start gap-2 px-3">
-        <SearchField onSearchPlace={onSearchPlace} onNotice={onNotice} />
+        <SearchBox keywords={keywords} onSearchEvents={onSearchEvents} onSearchPlace={onSearchPlace} onNotice={onNotice} />
         <div className="pointer-events-auto">{account}</div>
       </div>
       <div
@@ -82,43 +86,5 @@ export function TopBar({
         )}
       </p>
     </div>
-  );
-}
-
-function SearchField({
-  onSearchPlace,
-  onNotice,
-}: {
-  onSearchPlace: SearchPlace;
-  onNotice: (message: string | null) => void;
-}) {
-  const [query, setQuery] = useState("");
-  return (
-    <form
-      role="search"
-      className="pointer-events-auto min-w-0 flex-1"
-      onSubmit={async (e) => {
-        e.preventDefault();
-        const input = e.currentTarget.querySelector("input");
-        if (!query.trim()) return;
-        onNotice("Searching…");
-        const status = await onSearchPlace(query.trim());
-        onNotice(status === "found" ? null : PLACE_MESSAGES[status]);
-        if (status === "found") input?.blur(); // puts the keyboard away
-      }}
-    >
-      <input
-        type="search"
-        enterKeyHint="search"
-        value={query}
-        onChange={(e) => {
-          setQuery(e.target.value);
-          onNotice(null);
-        }}
-        placeholder="Search a place"
-        aria-label="Search a city or address"
-        className="h-11 w-full rounded-full border bg-white px-4 text-base shadow-sm dark:bg-neutral-900"
-      />
-    </form>
   );
 }

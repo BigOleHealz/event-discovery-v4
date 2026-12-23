@@ -22,6 +22,14 @@ export function formatMiles(km: number): string {
   return `${miles} ${miles === 1 ? "mile" : "miles"}`;
 }
 
+export const MAX_KEYWORDS_LENGTH = 120;
+
+/** Whether typed text has anything to search for. */
+export const hasKeywords = (text: string) => /[\p{L}\p{N}]/u.test(text);
+
+/** A keyword search covers every listed event: someone looking for an artist doesn't know where to look. */
+export const EVERYWHERE: BBox = [-180, -90, 180, 90];
+
 export type Point = { lat: number; lng: number };
 
 export type Filters = {
@@ -114,12 +122,14 @@ export function dateRange(f: Pick<Filters, "datePreset" | "customFrom" | "custom
 export function buildEventQuery(args: {
   bbox: BBox;
   filters: Filters;
+  /** Words to look for; blank for none. */
+  keywords?: string;
   /** Centre for the distance filter. */
   center: Point;
   now: Date;
   timeZone: string;
 }): string {
-  const { bbox, filters, center, now, timeZone } = args;
+  const { bbox, filters, keywords, center, now, timeZone } = args;
   const q = new URLSearchParams();
   q.set("bbox", bbox.map((n) => n.toFixed(5)).join(","));
   setFilterParams(q, filters, now, timeZone);
@@ -127,6 +137,7 @@ export function buildEventQuery(args: {
     q.set("near", `${center.lng.toFixed(5)},${center.lat.toFixed(5)}`);
     q.set("radiusKm", String(filters.radiusKm));
   }
+  if (keywords) q.set("q", keywords);
   return q.toString();
 }
 
@@ -156,6 +167,19 @@ function setFilterParams(q: URLSearchParams, filters: Filters, now: Date, timeZo
     q.set("timeOfDay", filters.times.join(","));
     q.set("tz", timeZone);
   }
+}
+
+/** The smallest box around all the points, but at least about 2 km across so that one venue isn't shown at street level. */
+export function bboxOf(points: readonly Point[]): BBox | null {
+  if (!points.length) return null;
+  const lats = points.map((p) => p.lat);
+  const lngs = points.map((p) => p.lng);
+  // Not `Math.min(...lats)`: thousands of arguments are slow.
+  const min = (ns: number[]) => ns.reduce((a, b) => Math.min(a, b));
+  const max = (ns: number[]) => ns.reduce((a, b) => Math.max(a, b));
+  const [west, south, east, north] = [min(lngs), min(lats), max(lngs), max(lats)];
+  const least = bboxAround({ lat: (south + north) / 2, lng: (west + east) / 2 }, 1);
+  return [Math.min(west, least[0]), Math.min(south, least[1]), Math.max(east, least[2]), Math.max(north, least[3])];
 }
 
 /** A bounding box around a point, wide enough to contain a circle of `radiusKm`. */
