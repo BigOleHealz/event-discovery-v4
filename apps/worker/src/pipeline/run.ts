@@ -7,6 +7,7 @@ import { categorizeByRules, categorizeWithLlm } from "./categorize";
 import { isClosure, tidyTitle } from "./listing";
 import type { VenueResolver } from "./store";
 import { upsertEvent } from "./store";
+import { hideClosures } from "./unlist";
 
 export type SourceReport = {
   sourceId: string;
@@ -22,7 +23,7 @@ export type SourceReport = {
   llmCategorized: number;
   /** Venues or feeds in this source that gave no events. */
   emptyVenues: string[];
-  /** Events hidden because this source stopped listing them. Filled in by `hideUnlisted`. */
+  /** Events hidden because this source stopped listing them (see `hideUnlisted`), or now lists a closure instead. */
   unlisted: number;
   /** Ids this run found, including events it could not store. */
   seenIds: Set<string>;
@@ -57,7 +58,7 @@ export async function runSource(adapter: SourceAdapter, source: SourceRow, opts:
 
   try {
     const batch: NormalizedEvent[] = [];
-    let closures = 0;
+    const closures: string[] = [];
     for await (const item of adapter.fetchEvents(source, ctx)) {
       report.fetched++;
       const parsed = normalizedEventSchema.safeParse(item);
@@ -70,9 +71,8 @@ export async function runSource(adapter: SourceAdapter, source: SourceRow, opts:
         continue;
       }
       const e = parsed.data;
-      // Not counted as seen, so that one stored before it became a closure is hidden in the end.
       if (isClosure(e.title)) {
-        closures++;
+        closures.push(e.externalId);
         continue;
       }
       e.title = tidyTitle(e.title, e.venue.name);
@@ -85,7 +85,10 @@ export async function runSource(adapter: SourceAdapter, source: SourceRow, opts:
       batch.push(e);
     }
 
-    if (closures) log(`left out ${closures} listings that only say the venue is closed or privately booked`);
+    if (closures.length) {
+      log(`left out ${closures.length} listings that only say the venue is closed or privately booked`);
+      if (opts.db && !opts.dryRun) report.unlisted += await hideClosures(opts.db, source.id, closures, ctx.now);
+    }
 
     // Categories: adapter's own, then keyword rules, then Claude for the rest, then "other".
     const categorized = batch.map((e) => ({ ...e, categoryId: e.categoryId ?? categorizeByRules(e.title, e.description) }));
