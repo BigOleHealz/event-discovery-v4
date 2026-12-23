@@ -74,6 +74,17 @@ describe.skipIf(!process.env.DATABASE_URL)("findEventsInBounds filters", () => {
     expect(near.length).toBeLessThan(all.length);
   });
 
+  it("narrows by keywords, with typos, together with the other filters", async () => {
+    const [first] = await search({ categoryIds: ["music"] });
+    const found = await findEventsInBounds(db, { bbox: phillyBox, from: new Date(0), keywords: first!.title });
+    expect(found.events.map((e) => e.id)).toContain(first!.id);
+    expect(found.total).toBe(found.events.length);
+    expect(found.events[0]).not.toHaveProperty("description");
+    expect((await search({ keywords: first!.title, categoryIds: ["sports"] })).map((e) => e.id)).not.toContain(first!.id);
+    expect((await search({ keywords: "filmore" })).every((e) => /fillmore/i.test(`${e.title} ${e.venueName}`))).toBe(true);
+    expect(await search({ keywords: "zzqqxx" })).toEqual([]);
+  });
+
   it("narrows by end date", async () => {
     const all = await search({ from: new Date() });
     const soon = await search({ from: new Date(), to: new Date(Date.now() + 36 * 3600_000) });
@@ -117,6 +128,12 @@ describe.skipIf(!process.env.DATABASE_URL)("findEventsInBounds with many events"
     const { events, total } = await findEventsInBounds(db, { bbox, categoryIds: ["music"], limit: 100 });
     expect(events).toHaveLength(100);
     expect(total).toBe(TOTAL / 2);
+  });
+
+  it("keeps the true keyword total past the limit", async () => {
+    const { events, total } = await findEventsInBounds(db, { bbox, keywords: "many", limit: 100 });
+    expect(events).toHaveLength(100);
+    expect(total).toBe(TOTAL);
   });
 
   it("leaves the description to findEventById", async () => {

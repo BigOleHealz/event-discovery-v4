@@ -1,5 +1,6 @@
 import { bboxSchema, isTimeOfDay, type EventSearch, type TimeOfDay } from "@event-discovery/db/types";
 import { isCategoryId } from "@event-discovery/db/categories";
+import { hasKeywords, MAX_KEYWORDS_LENGTH } from "./filters";
 
 export type ParseResult = { ok: true; search: EventSearch } | { ok: false; error: string };
 
@@ -7,7 +8,7 @@ export type ParseResult = { ok: true; search: EventSearch } | { ok: false; error
  * Parses `/api/events` query params:
  * `bbox=west,south,east,north` (required), `categories=music,comedy`,
  * `from` / `to` (ISO dates), `timeOfDay=morning,evening` with `tz` (IANA zone),
- * `near=lng,lat` with `radiusKm`, `limit`.
+ * `near=lng,lat` with `radiusKm`, `q` (keywords), `limit`.
  */
 export function parseEventSearch(params: URLSearchParams): ParseResult {
   const rawBbox = params.get("bbox");
@@ -33,12 +34,17 @@ export function parseEventSearch(params: URLSearchParams): ParseResult {
     near = { lng, lat, radiusKm };
   }
 
+  const keywords = params.get("q")?.trim() || undefined;
+  if (keywords && (keywords.length > MAX_KEYWORDS_LENGTH || !hasKeywords(keywords))) {
+    return { ok: false, error: `q must contain a letter or number and be at most ${MAX_KEYWORDS_LENGTH} characters` };
+  }
+
   const limit = params.get("limit") ? Number(params.get("limit")) : undefined;
   if (limit !== undefined && (!Number.isInteger(limit) || limit < 1)) {
     return { ok: false, error: "limit must be a positive integer" };
   }
 
-  return { ok: true, search: { bbox: bbox.data, categoryIds, from, to, timeOfDay, timeZone, near, limit } };
+  return { ok: true, search: { bbox: bbox.data, categoryIds, from, to, timeOfDay, timeZone, near, keywords, limit } };
 }
 
 export type FilterParams = Pick<EventSearch, "categoryIds" | "from" | "to" | "timeOfDay" | "timeZone">;

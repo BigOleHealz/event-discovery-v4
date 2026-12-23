@@ -2,7 +2,7 @@
 
 import { categoryColor } from "@event-discovery/db/categories";
 import type { EventSummary } from "@event-discovery/db/types";
-import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { formatCount, formatPrice, formatWhen } from "./event-format";
 
 /** Rows drawn at first, and added each time the visitor nears the end of the list. */
@@ -15,6 +15,7 @@ export function EventList({
   error,
   selectedId,
   onSelect,
+  empty = "No events match. Try widening the filters or moving the map.",
 }: {
   events: EventSummary[];
   /** How many events match, which is more than `events` holds when the search hit its limit. */
@@ -23,6 +24,8 @@ export function EventList({
   error: string | null;
   selectedId: string | null;
   onSelect: (e: EventSummary) => void;
+  /** Shown when nothing matches. */
+  empty?: ReactNode;
 }) {
   // The caller's handler changes with its state; a steady one lets the rows skip those renders.
   const latestOnSelect = useRef(onSelect);
@@ -56,7 +59,7 @@ export function EventList({
         {error ? <span className="text-red-600 dark:text-red-400">{error}</span> : loading ? "Loading…" : formatCount(total)}
       </p>
       {!loading && !error && events.length === 0 && (
-        <p className="px-4 py-4 text-sm md:pt-0 text-neutral-600 dark:text-neutral-400">No events match. Try widening the filters or moving the map.</p>
+        <div className="px-4 py-4 text-sm md:pt-0 text-neutral-600 dark:text-neutral-400">{empty}</div>
       )}
       {!loading && !error && total > events.length && (
         <p className="px-4 py-2 text-sm md:pt-0 text-neutral-600 dark:text-neutral-400">

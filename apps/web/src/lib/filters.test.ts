@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activeFilterCount, bboxAround, buildEventQuery, buildRecommendationQuery, dateRange, DEFAULT_FILTERS, type Filters, formatMiles, milesToKm } from "./filters";
+import { activeFilterCount, bboxAround, bboxOf, buildEventQuery, buildRecommendationQuery, dateRange, DEFAULT_FILTERS, type Filters, formatMiles, milesToKm } from "./filters";
 
 const f = (over: Partial<Filters>): Filters => ({ ...DEFAULT_FILTERS, ...over });
 // Saturday 19 Dec 2026, 2:30pm local.
@@ -50,6 +50,10 @@ describe("buildEventQuery", () => {
   it("sends only the bbox when nothing is filtered", () => {
     expect(buildEventQuery({ ...base, filters: DEFAULT_FILTERS })).toBe("bbox=-75.30000%2C39.85000%2C-75.00000%2C40.05000");
   });
+  it("includes keywords", () => {
+    const q = new URLSearchParams(buildEventQuery({ ...base, filters: DEFAULT_FILTERS, keywords: "r&b" }));
+    expect(q.get("q")).toBe("r&b");
+  });
   it("includes every active filter", () => {
     const q = new URLSearchParams(
       buildEventQuery({
@@ -63,6 +67,16 @@ describe("buildEventQuery", () => {
     expect(q.get("tz")).toBe("America/New_York");
     expect(q.get("near")).toBe("-75.16520,39.95260");
     expect(q.get("radiusKm")).toBe("5");
+  });
+});
+
+describe("bboxOf", () => {
+  it("contains every point and never gets too small", () => {
+    expect(bboxOf([])).toBeNull();
+    expect(bboxOf([{ lat: 39.9, lng: -75.3 }, { lat: 40.1, lng: -75 }])).toEqual([-75.3, 39.9, -75, 40.1]);
+    const [w, s, e, n] = bboxOf([{ lat: 40, lng: -75 }])!;
+    expect(n - s).toBeCloseTo(2 / 111.32, 5);
+    expect((w + e) / 2).toBeCloseTo(-75, 5);
   });
 });
 
