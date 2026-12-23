@@ -5,6 +5,7 @@ export function formatCount(n: number): string {
 }
 
 export const SITE_TITLE = "Event Discovery";
+export const SITE_DESCRIPTION = "Find concerts, shows, markets and more around Philadelphia, on a map.";
 
 /** An event's name as shown in the browser tab and link previews. */
 export function eventTitle(e: { title: string; status?: EventDetails["status"] }): string {

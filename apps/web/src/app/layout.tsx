@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
-import { SITE_TITLE } from "@/components/event-format";
+import { SITE_DESCRIPTION, SITE_TITLE } from "@/components/event-format";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -13,13 +13,11 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-const DESCRIPTION = "Find concerts, shows, markets and more around Philadelphia, on a map.";
-
 export const metadata: Metadata = {
   title: SITE_TITLE,
-  description: DESCRIPTION,
+  description: SITE_DESCRIPTION,
   // What a shared link shows in a message. Event pages set their own.
-  openGraph: { title: SITE_TITLE, description: DESCRIPTION, siteName: SITE_TITLE, type: "website" },
+  openGraph: { title: SITE_TITLE, description: SITE_DESCRIPTION, siteName: SITE_TITLE, type: "website" },
 };
 
 // `cover` lets the map reach the screen edges; `env(safe-area-inset-*)` keeps controls clear of them.
