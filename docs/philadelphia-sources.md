@@ -19,7 +19,7 @@ Build order follows the rank: tier 1 first, tier 3 only after a decision on term
 | 1 | [Free Library of Philadelphia](https://libwww.freelibrary.org/rss/rssmenu.cfm) | Official RSS, plus a custom feed builder by branch and event type | Author talks, branch events, kids’ programs across \~50 branches | Low | Low | Importing: `free-library` |
 | 2 | Etix / Rockhouse venue sites | One parser for the shared WordPress plugin | Indie music venues, for example Johnny Brenda’s | Medium | Low | Importing: `etix-venues` |
 | 2 | AXS / Seated venue sites | HTML parse per venue (AXS has no public API) | Mid-size rooms, for example Union Transfer | Medium | Low | Importing: `axs-venues`, from the venues’ public `events.json` |
-| 2 | Ensemble Arts Philly | HTML parse, or Stagehand. No JSON-LD found | Kimmel Center, Academy of Music, Philadelphia Orchestra | Medium | Low | Built, waiting for an Anthropic key ([#18](https://github.com/BigOleHealz/event-discovery-v4/issues/18)): `ensemble-arts` |
+| 2 | Ensemble Arts Philly | HTML parse, or Stagehand. No JSON-LD found | Kimmel Center, Academy of Music, Philadelphia Orchestra | Medium | Low | Turned off: their terms forbid automated access; asking first ([#105](https://github.com/BigOleHealz/event-discovery-v4/issues/105)): `ensemble-arts` |
 | 2 | [WKDU Philly Haps](https://wkdu.org/phillyhaps) | HTML parse, no feed | Community-run live music list, about 100 shows every 3 weeks, small and DIY venues, with age limits | Medium | Low; ask the station first | Not built; asking first ([#21](https://github.com/BigOleHealz/event-discovery-v4/issues/21)) |
 | 2 | [Visit Philly “This Week & Weekend”](https://www.visitphilly.com/uwishunu/things-to-do-in-philadelphia-this-week-weekend/) | HTML parse of a weekly article | About 50 curated picks a week, with addresses | Medium | Medium | Not built; asking first ([#20](https://github.com/BigOleHealz/event-discovery-v4/issues/20)) |
 | 3 | [Eventbrite city pages](https://www.eventbrite.com/d/pa--philadelphia/all-events/) | JSON-LD on the discovery page: 20 Events a page, each with address and lat/lng | Workshops, community, nightlife, small promoters | Low | High: public search API is gone and scraping is likely against their terms | Not built; decision pending ([#19](https://github.com/BigOleHealz/event-discovery-v4/issues/19)) |
@@ -37,7 +37,7 @@ Venue sites fall into a few families, so we write one adapter per family, not on
 | schema.org Event JSON-LD | Underground Arts | Name, start time, venue, offers straight from the page | Any venue on a modern WordPress or Squarespace theme | Importing: Underground Arts, MilkBoy, Ardmore Music Hall, Chris’ Jazz Cafe, Helium, the Wilma |
 | Etix / Rockhouse WordPress plugin | Johnny Brenda’s | Plugin’s event markup; tickets on Etix | Many indie venues share this plugin | Importing: Johnny Brenda’s, Kung Fu Necktie |
 | AXS / Seated listings | Union Transfer | Venue’s own show list; tickets on AXS | Venues ticketed by AXS | Importing: Union Transfer, Franklin Music Hall |
-| Server-rendered HTML, no structured data | Ensemble Arts Philly | Page HTML, or Stagehand as the fallback | Per venue | Importing: PhilaMOCA, with its own parser. Built, waiting for an Anthropic key: Ensemble Arts, the Arden, Suzanne Roberts Theatre |
+| Server-rendered HTML, no structured data | Ensemble Arts Philly | Page HTML, or Stagehand as the fallback | Per venue | Importing: PhilaMOCA, with its own parser. Built, waiting for an Anthropic key: the Arden, Suzanne Roberts Theatre. Turned off: Ensemble Arts |
 
 City Winery is also imported (`city-winery`), from the public JSON its events page loads.
 
@@ -87,7 +87,7 @@ Local events that people wouldn’t otherwise find come first.
 | Penn Today | [Its events page](https://penntoday.upenn.edu/events) listed one event, for students only, and shows no feed. Penn’s schools have their own feeds, but they are mostly seminars |
 | Philadelphia Museum of Art | [Its events page](https://www.philamuseum.org/events) lists only a standing tour |
 | Franklin Institute | [Its calendar](https://fi.edu/en/events-calendar) had two events, one for members only |
-| Ensemble Arts (Kimmel Center, Academy of Music) | Already built, but its [terms](https://www.ensembleartsphilly.org/meta/terms-of-use) forbid automated access. Permission first ([#105](https://github.com/BigOleHealz/event-discovery-v4/issues/105)) |
+| Ensemble Arts (Kimmel Center, Academy of Music) | Built, then turned off: its [terms](https://www.ensembleartsphilly.org/meta/terms-of-use) forbid automated access. Permission first ([#105](https://github.com/BigOleHealz/event-discovery-v4/issues/105)) |
 | More city calendars | Read 26 more of the city’s public calendars: nothing coming up except online classes and civic meetings |
 | Philadelphia Film Society | [Its site](https://filmadelphia.org) shows date ranges for series, not screening times |
 

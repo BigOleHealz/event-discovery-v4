@@ -29,8 +29,7 @@ Each run also records `last_run_at`, `last_status` and `last_event_count` on the
 | `city-winery` | The public JSON API City Winery's events page loads (schema.org Events, one per set) | nothing |
 | `penn-museum` | The museum's calendar pages (HTML). Reads events with exact dates; skips "select dates" listings, virtual events and those only for Penn students or teachers | nothing |
 | `colonial-theatre` | The public WordPress data the theatre's own calendar page loads: concerts, talks and films. Films have dates but no times, because the ticketing feed with their times refuses crawlers | nothing |
-| `rendered-venues` | PhilaMOCA, from the plain HTML of its home page (`src/adapters/philamoca.ts`). Also, same as `ensemble-arts`, the Arden (follows its production pages) and the Suzanne Roberts Theatre's events page | PhilaMOCA: nothing. The others: Chromium; `ANTHROPIC_API_KEY` |
-| `ensemble-arts` | Pages whose listings need JavaScript (`src/sources/philly-rendered.ts`): rendered in headless Chromium, then JSON-LD if the rendered page has it, otherwise Claude (Haiku 5.5) extracts the events from the page text | Chromium; `ANTHROPIC_API_KEY` for pages without JSON-LD |
+| `rendered-venues` | PhilaMOCA, from the plain HTML of its home page (`src/adapters/philamoca.ts`). Also the Arden (follows its production pages) and the Suzanne Roberts Theatre's events page, which are rendered in headless Chromium and read by Claude (Haiku 5.5) unless they have JSON-LD (`src/sources/philly-rendered.ts`) | PhilaMOCA: nothing. The others: Chromium; `ANTHROPIC_API_KEY` |
 
 The HTTP client honours robots.txt `Disallow` and `Crawl-delay` (capped at 60 s) for crawled pages.
 Brooklyn Bowl and Walnut Street Theatre sell through Ticketmaster and rate-limit crawlers, so they
@@ -42,6 +41,8 @@ plus Claude. Music venues set `ruleCategories` so band names ("Cannibal Kids") d
 keyword rules.
 
 Eventbrite, DICE, Luma and Visit Philadelphia have no adapter on purpose, pending a decision on their terms.
+Ensemble Arts (Kimmel Center) has one that is not registered: their terms forbid automated access, so ask first
+([#105](https://github.com/BigOleHealz/event-discovery-v4/issues/105)).
 To turn a source off, set `enabled = false` on its `sources` row. Adapter settings (feeds, calendar
 patterns, venue list, search radius) can be overridden per deploy through `sources.config`; see the
 `*Config` type at the top of each adapter.

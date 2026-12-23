@@ -7,7 +7,10 @@ import { MUSIC_VENUE_RULES } from "./philly-venues";
  * Union Transfer and Johnny Brenda's started here and moved to cheaper, exact sources.
  */
 
-/** Ensemble Arts Philly: Kimmel Center, Academy of Music and Miller Theater. */
+/**
+ * Ensemble Arts Philly: Kimmel Center, Academy of Music and Miller Theater.
+ * Not imported: their terms forbid automated access (issue 105), so ask before using this.
+ */
 export const ENSEMBLE_ARTS: RenderedVenuePage[] = [
   {
     name: "Ensemble Arts Philly",
