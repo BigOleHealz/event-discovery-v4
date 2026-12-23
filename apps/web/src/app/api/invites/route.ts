@@ -36,7 +36,7 @@ export async function POST(request: Request) {
 
     const results: { recipient: string; sent: boolean }[] = [];
     // One after another: Resend refuses more than 10 requests a second across the whole site.
-    for (const { id, token, recipient } of created.invites) {
+    for (const { id, sendId, token, recipient } of created.invites) {
       try {
         const msg = inviteEmail({
           inviterName: user.name,
@@ -47,7 +47,7 @@ export async function POST(request: Request) {
         });
         await sendEmail({ to: recipient, ...msg });
       } catch {
-        await deleteInvite(id); // nobody received it
+        await deleteInvite({ id, sendId }); // nobody received it
         results.push({ recipient, sent: false });
         continue;
       }
