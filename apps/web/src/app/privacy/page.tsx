@@ -34,19 +34,25 @@ export default function PrivacyPage() {
           <li>You can browse events without an account.</li>
           <li>We have no ads, we don&apos;t use analytics or advertising trackers, and we don&apos;t sell your information.</li>
           <li>We don&apos;t save your location to your account.</li>
-          <li>To have your account and its information deleted, email <Contact />.</li>
+          <li>
+            You can <DeleteLink>delete your account</DeleteLink> and its information yourself, at any time.
+          </li>
         </List>
       </Section>
 
       <Section title="When you sign in with Google">
         <p>
-          Google gives us your name, email address and profile picture link, an ID for your Google account, and
-          sign-in tokens, which are codes that confirm it was you. We never see your Google password, and we don&apos;t
-          ask for access to your Gmail, contacts, calendar or files.
+          Google gives us your name, email address, profile picture link and an ID for your Google account. We never see
+          your Google password, and we don&apos;t ask for access to your Gmail, contacts, calendar or files.
         </p>
         <p>
           We store these to recognize you when you come back, and we use your name in the invites you send. We also
           store the IP address and browser type of each sign-in, which the sign-in system records with your session.
+        </p>
+        <p>
+          Google also sends codes that confirm it was you. We use them only while you sign in and don&apos;t store them.
+          If you last signed in before December 23, 2026, we may still have older codes, which are removed the next time
+          you sign in.
         </p>
       </Section>
 
@@ -66,7 +72,7 @@ export default function PrivacyPage() {
       <Section title="Your location and searches">
         <p>
           Your browser asks before it shares your location. If you agree, we use it to center the map and find events
-          near you. If you say no, the map starts in Philadelphia.
+          near you. If you say no, or you&apos;re far from Philadelphia, the map starts there instead.
         </p>
         <p>
           The area you&apos;re looking at, which can be centered on you, and what you search for are sent to our server
@@ -136,17 +142,27 @@ export default function PrivacyPage() {
 
       <Section title="Keeping and deleting your information">
         <p>
-          We keep your account and what you&apos;ve saved until you ask us to delete it. You can change your picks and
+          We keep your account and what you&apos;ve saved until you delete your account. You can change your picks and
           your &ldquo;going&rdquo; or &ldquo;interested&rdquo; answers on the site at any time.
         </p>
         <p>
-          The site doesn&apos;t have a delete button yet. To see, correct or delete your information, email <Contact />{" "}
-          from the address you sign in with. If someone invited you by email, you can ask us to delete your address too.
+          To <DeleteLink>delete your account</DeleteLink>, choose &ldquo;Delete account&rdquo; in the account menu on a
+          phone, or at the top of the page on a computer. This deletes your name, email address, sign-in details, picks,
+          &ldquo;going&rdquo; and &ldquo;interested&rdquo; answers, and the invites you sent, and removes your address from
+          invites that friends emailed to you. It can&apos;t be undone.
+        </p>
+        <p>
+          Links you shared stop working, but friends who said they&apos;re going stay marked as going. If you accepted a
+          friend&apos;s invite, they still see that someone accepted it.
+        </p>
+        <p>
+          If someone invited you by email and you don&apos;t have an account, email <Contact /> to have your address
+          deleted. You can also write to us to see or correct your information.
         </p>
         <p>
           You can also remove the site&apos;s access in your{" "}
           <Out href="https://myaccount.google.com/connections">Google Account</Out>. That doesn&apos;t delete what we
-          have stored, so email us for that.
+          have stored, so delete your account here too.
         </p>
       </Section>
 
@@ -177,6 +193,14 @@ function Out({ href, children }: { href: string; children: ReactNode }) {
     <a href={href} target="_blank" rel="noopener noreferrer" className="underline">
       {children}
     </a>
+  );
+}
+
+function DeleteLink({ children }: { children: ReactNode }) {
+  return (
+    <Link href="/account/delete" className="underline">
+      {children}
+    </Link>
   );
 }
 
