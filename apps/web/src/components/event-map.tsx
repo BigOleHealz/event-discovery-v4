@@ -11,7 +11,7 @@ import {
 import { CATEGORIES } from "@event-discovery/db/categories";
 import type { BBox, EventDetails, EventSearchResult, EventSummary } from "@event-discovery/db/types";
 import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import {
   activeFilterCount,
   bboxAround,
@@ -26,6 +26,7 @@ import {
 } from "@/lib/filters";
 import { COVERED_AREA, isCovered } from "@/lib/coverage";
 import { eventIdFromPath, leaveEventPath, showEventPath } from "@/lib/event-path";
+import { isLinkPreview } from "@/lib/link-preview";
 import { PLACE_MESSAGES, searchPlace } from "@/lib/places";
 import { latBelow, MAP_BOTTOM_PX, NEXT_SNAP, SNAP_CLASS, snapHeights, TOP_BAR_PX, type Snap } from "@/lib/sheet";
 import { groupByLocation, type VenueGroup } from "@/lib/venue-groups";
@@ -39,7 +40,7 @@ import { FOR_YOU_URL, ForYou } from "./for-you";
 import { MapBoundary } from "./map-boundary";
 import { SearchBox } from "./search-box";
 import { TopBar } from "./top-bar";
-import { useIsPhone } from "./use-is-phone";
+import { PHONE_QUERY, useIsPhone } from "./use-is-phone";
 import { useOnline } from "./use-online";
 import { useSheet } from "./use-sheet";
 import { FOR_YOU_RADIUS_KM } from "@/lib/personal";
@@ -55,36 +56,25 @@ const STARTING_RADIUS_KM = 4;
 const API_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ?? "";
 const MAP_ID = process.env.NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID || "DEMO_MAP_ID";
 
-/** `account` is the round account button shown on phones, where there is no page header. */
-export function EventMap(props: { account: ReactNode; /** Opened first, on an event's own page. */ initialEvent?: EventDetails }) {
-  if (!API_KEY) return <Discovery mapEnabled={false} {...props} />;
-  return (
-    <APIProvider apiKey={API_KEY}>
-      <Discovery mapEnabled {...props} />
-    </APIProvider>
-  );
-}
-
 const EMPTY_ACTION =
   "min-h-11 max-w-full truncate rounded-full border px-4 font-medium text-neutral-900 md:min-h-8 md:px-3 md:text-xs dark:text-neutral-100";
 
 type Center = { point: Point; label: string; /** Bumps whenever the map should move to `point`. */ moveId: number };
 
-function Discovery({
-  mapEnabled: hasMapKey,
+/** `account` is the round account button shown on phones, where there is no page header. */
+export function EventMap({
   account,
   initialEvent,
 }: {
-  mapEnabled: boolean;
   account: ReactNode;
+  /** Opened first, on an event's own page. */
   initialEvent?: EventDetails;
 }) {
   const isPhone = useIsPhone();
   const [mapBroken, setMapBroken] = useState(false);
   const onMapBroken = useCallback(() => setMapBroken(true), []);
-  const mapFailed = useApiLoadingStatus() === "FAILED" || mapBroken;
   /** Without a working map everything else carries on, searching around the centre. */
-  const mapEnabled = hasMapKey && !mapFailed;
+  const mapEnabled = Boolean(API_KEY) && !mapBroken;
   // Google calls this global when it refuses the key.
   useEffect(() => {
     const w = window as Window & { gm_authFailure?: () => void };
@@ -93,7 +83,12 @@ function Discovery({
       delete w.gm_authFailure;
     };
   }, [onMapBroken]);
-  const { snap, setSnap, sheetRef, scrollRef, headerProps } = useSheet(isPhone);
+  const { snap, setSnap, sheetRef, scrollRef, headerProps } = useSheet(isPhone, initialEvent ? "full" : "half");
+  // Google allows a set number of maps a day, so none is started for someone who may only read one event.
+  const [mapStarted, setMapStarted] = useState(false);
+  const startsMap = useStartsMap(Boolean(initialEvent));
+  if (!mapStarted && (startsMap || (initialEvent && isPhone && snap !== "full"))) setMapStarted(true);
+
   const listScroll = useRef(0);
   const [notice, setNotice] = useState<string | null>(null);
   const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
@@ -120,6 +115,7 @@ function Discovery({
       setSnap("half");
     } else if (!pathEventId) {
       setSnap(snapBeforeEvent);
+      setMapStarted(true);
     }
   }
   /** Events that have been opened, since they may not be in the current results. */
@@ -553,8 +549,9 @@ function Discovery({
       <div className="absolute inset-x-0 top-0 bottom-[calc(64px+env(safe-area-inset-bottom))] md:relative md:inset-auto md:min-h-0 md:flex-1">
         {/* Always here, because removing a broken map can throw too, and only a boundary that stays can catch that. */}
         <MapBoundary onError={onMapBroken}>
-          {mapEnabled && (
-            <>
+          {mapEnabled && mapStarted && (
+            <APIProvider apiKey={API_KEY}>
+              <MapScriptStatus onFail={onMapBroken} />
               {!bounds && (
                 <p className="absolute inset-x-0 top-36 text-center text-sm text-neutral-600 md:top-1/2 dark:text-neutral-400">
                   Loading the map…
@@ -572,12 +569,26 @@ function Discovery({
                 onBounds={onMapIdle}
                 phoneSnap={isPhone ? snap : null}
               />
-            </>
+            </APIProvider>
           )}
         </MapBoundary>
+        {mapEnabled && !mapStarted && startsMap === false && (
+          <div className="flex h-full justify-center bg-neutral-100 pt-[calc(0.5rem+env(safe-area-inset-top))] md:items-center md:pt-0 dark:bg-neutral-800">
+            <button
+              type="button"
+              onClick={() => {
+                setMapStarted(true);
+                setSnap("half");
+              }}
+              className="h-11 rounded-full border bg-white px-5 text-sm font-semibold shadow dark:bg-neutral-900"
+            >
+              Show map
+            </button>
+          </div>
+        )}
         {!mapEnabled && (
           <NoMapNotice>
-            {hasMapKey ? (
+            {API_KEY ? (
               <>
                 The map isn&apos;t available right now. The list still works, and shows events within{" "}
                 {formatMiles(filters.radiusKm ?? LIST_ONLY_RADIUS_KM)} of {center.label}.
@@ -593,6 +604,28 @@ function Discovery({
       </div>
     </div>
   );
+}
+
+const neverChanges = () => () => {};
+
+/**
+ * Whether the map starts by itself: always, except for crawlers, and on phones when the page is one event's own.
+ * Null until the browser has the page, because the server can't tell.
+ */
+function useStartsMap(onEvent: boolean): boolean | null {
+  return useSyncExternalStore(
+    neverChanges,
+    () => !isLinkPreview(navigator.userAgent) && !(onEvent && window.matchMedia(PHONE_QUERY).matches),
+    () => null,
+  );
+}
+
+function MapScriptStatus({ onFail }: { onFail: () => void }) {
+  const failed = useApiLoadingStatus() === "FAILED";
+  useEffect(() => {
+    if (failed) onFail();
+  }, [failed, onFail]);
+  return null;
 }
 
 /** Loads events for the current bounds and filters, cancelling any request still in flight. */

@@ -10,6 +10,7 @@ describe("isLinkPreview", () => {
     ["Slack", "Slackbot-LinkExpanding 1.0 (+https://api.slack.com/robots)"],
     ["Discord", "Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)"],
     ["Google", "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"],
+    ["Google's page checker", "Mozilla/5.0 (compatible; Google-InspectionTool/1.0;)"],
     ["nothing", null],
   ])("knows %s", (_, ua) => expect(isLinkPreview(ua)).toBe(true));
 

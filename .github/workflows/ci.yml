@@ -41,7 +41,7 @@ jobs:
         env:
           DATABASE_URL: ""
 
-  # The main phone paths in a real browser, on a production build. Without a Maps key, so it covers the list and not the map.
+  # The main phone paths in a real browser, on a production build. Google's map is blocked, so it covers the list and not the map.
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 15

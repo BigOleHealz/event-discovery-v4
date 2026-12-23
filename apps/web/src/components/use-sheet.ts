@@ -13,8 +13,8 @@ type Drag = { startY: number; startHeight: number; lastY: number; lastT: number;
  * Drives the phone event sheet. The header drags it directly. The list scrolls as usual, except that
  * pulling down from its top shrinks the sheet, and pushing up from its top grows it until it is full.
  */
-export function useSheet(enabled: boolean) {
-  const [snap, setSnap] = useState<Snap>("half");
+export function useSheet(enabled: boolean, startAt: Snap) {
+  const [snap, setSnap] = useState<Snap>(startAt);
   const sheetRef = useRef<HTMLElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);

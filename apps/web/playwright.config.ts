@@ -32,7 +32,11 @@ export default defineConfig({
     locale: "en-US",
     timezoneId: "America/New_York",
     trace: "retain-on-failure",
-    launchOptions: { executablePath: process.env.E2E_CHROMIUM_PATH || undefined },
+    launchOptions: {
+      executablePath: process.env.E2E_CHROMIUM_PATH || undefined,
+      // Google's map can't be reached, so the site falls back to its list and no map load is ever used.
+      args: ["--host-resolver-rules=MAP maps.googleapis.com ~NOTFOUND"],
+    },
   },
   webServer: {
     command: `pnpm build && pnpm start -p ${PORT}`,
@@ -44,8 +48,9 @@ export default defineConfig({
       // Enough to offer sign-in. The tests stop the browser before it reaches Google.
       GOOGLE_CLIENT_ID: "e2e",
       GOOGLE_CLIENT_SECRET: "e2e",
-      // No map, email or place lookups: those cost money or reach real people. The site then shows its list alone.
-      NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: "",
+      // Enough for the site to try to start a map, which `launchOptions` stops.
+      NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: "e2e",
+      // No email or place lookups: those cost money or reach real people.
       GOOGLE_GEOCODING_API_KEY: "",
       RESEND_API_KEY: "",
     },
