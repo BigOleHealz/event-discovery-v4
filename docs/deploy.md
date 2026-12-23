@@ -22,8 +22,19 @@ Pull request previews build without a database, so they show the pages but no ev
 connection string out of them.
 
 In Google Cloud, the Maps key and the OAuth client accept `http://localhost:3000` and the live address. A new domain
-must be added to both, and to `BETTER_AUTH_URL`. The Geocoding API is capped at 300 requests a day, shared by place
-search and the daily import.
+must be added to both, and to `BETTER_AUTH_URL`.
+
+Daily limits there, set under Google Maps Platform > Quotas, keep both services inside Google's 10,000 free uses a month:
+
+| Limit | Value | When it runs out |
+| --- | --- | --- |
+| Geocoding API requests | 300 a day | Place search fails, and the daily import, which shares it, skips events it can't locate |
+| Maps JavaScript API map loads | 300 a day | The map stops loading for everyone until the next day |
+
+A budget alert emails the billing admins at $5, $9 and $10 of spending in a month, across everything in the Google Cloud
+project. It doesn't stop spending.
+
+The live map uses the map ID "Event Discovery web" (JavaScript, vector), listed under Map Management.
 
 Invite emails are limited to 20 per person and 90 for the whole site in any 24 hours, to stay under the 100 a day on
 Resend's free plan. After moving to a paid plan, raise `EMAILS_PER_SITE` in `apps/web/src/lib/invite-links.ts`.
