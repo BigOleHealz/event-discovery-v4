@@ -104,6 +104,7 @@ console.table(
     "llm cat.": r.llmCategorized,
     "venues with 0": r.emptyVenues.join(", "),
     seconds: Math.round(r.ms / 100) / 10,
+    saving: Math.round(r.savingMs / 100) / 10,
     note: r.message ?? "",
   })),
 );
