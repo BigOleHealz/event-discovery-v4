@@ -3,12 +3,14 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { authClient } from "@/lib/auth-client";
+import { useSignIn } from "./use-sign-in";
 
 const ITEM = "flex min-h-11 w-full items-center px-4 text-left";
 
 /** Phones only: a round button that opens the links the desktop header shows. */
 export function AccountMenu({ name, signInEnabled }: { name: string | null; signInEnabled: boolean }) {
   const [open, setOpen] = useState(false);
+  const { signIn, error } = useSignIn();
   const ref = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
 
@@ -36,7 +38,7 @@ export function AccountMenu({ name, signInEnabled }: { name: string | null; sign
         ref={buttonRef}
         type="button"
         aria-expanded={open}
-        aria-label={name ? `Account: ${name}` : "Account"}
+        aria-label={name ? `${initials(name)}, account: ${name}` : "Account"}
         onClick={() => setOpen((o) => !o)}
         className="flex h-11 w-11 items-center justify-center rounded-full border bg-white text-sm font-semibold shadow-sm dark:bg-neutral-900"
       >
@@ -69,13 +71,16 @@ export function AccountMenu({ name, signInEnabled }: { name: string | null; sign
               </Link>
             </>
           ) : signInEnabled ? (
-            <button
-              type="button"
-              className={ITEM}
-              onClick={() => authClient.signIn.social({ provider: "google", callbackURL: window.location.pathname })}
-            >
-              Sign in with Google
-            </button>
+            <>
+              <button type="button" className={ITEM} onClick={() => signIn(window.location.pathname)}>
+                Sign in with Google
+              </button>
+              {error && (
+                <p role="alert" className="px-4 pb-2 text-sm text-red-600 dark:text-red-400">
+                  {error}
+                </p>
+              )}
+            </>
           ) : (
             <p className="px-4 py-2 text-sm text-neutral-600 dark:text-neutral-400">Google sign-in not configured</p>
           )}
