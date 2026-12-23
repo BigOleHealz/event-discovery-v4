@@ -13,7 +13,7 @@ import {
 } from "./invites";
 import { EMAILS_PER_PERSON, EMAILS_PER_SITE } from "./invite-links";
 
-const { events, invites, user } = schema;
+const { events, inviteEmailSends, invites, user } = schema;
 
 // Needs a migrated and seeded database, as in CI.
 describe.skipIf(!process.env.DATABASE_URL)("invites", () => {
@@ -29,6 +29,7 @@ describe.skipIf(!process.env.DATABASE_URL)("invites", () => {
   beforeEach(async () => {
     const db = getDb();
     await db.delete(invites).where(inArray(invites.inviterId, [sam, ana, ben]));
+    await db.delete(inviteEmailSends);
     await db.delete(events).where(eq(events.id, event.id));
     await db.insert(events).values({
       ...event,
@@ -137,7 +138,7 @@ describe.skipIf(!process.env.DATABASE_URL)("invites", () => {
     expect(first.invites).toHaveLength(EMAILS_PER_PERSON - 1);
     expect((await email(sam, 2)).limit).toContain("1 more friend");
     expect((await email(ana, 2)).invites).toHaveLength(2);
-    await deleteInvite(first.invites![0].id); // a failed send gives its place back
+    await deleteInvite(first.invites![0]); // a failed send gives its place back
     expect((await email(sam, 2)).invites).toHaveLength(2);
     expect((await email(sam, 1)).limit).toContain("which is the limit");
     const yesterday = new Date(Date.now() - 25 * 3_600_000);
@@ -152,10 +153,25 @@ describe.skipIf(!process.env.DATABASE_URL)("invites", () => {
   });
 
   it("stops everyone at the site's daily email limit", async () => {
-    await getDb()
-      .insert(invites)
-      .values(addresses(EMAILS_PER_SITE).map((recipient, i) => ({ token: `${run}-${i}`, inviterId: ben, channel: "email" as const, recipient })));
+    await getDb().insert(inviteEmailSends).values(addresses(EMAILS_PER_SITE - 1).map(() => ({})));
+    const last = await email(sam, 1);
     expect((await email(sam, 1)).limit).toContain("today");
+    await deleteInvite(last.invites![0]); // a failed send gives its place back
+    expect((await email(ana, 1)).invites).toHaveLength(1);
+
+    await getDb().update(inviteEmailSends).set({ sentAt: new Date(Date.now() - 25 * 3_600_000) });
+    expect((await email(sam, 1)).invites).toHaveLength(1);
+    expect(await getDb().$count(inviteEmailSends)).toBe(1); // older ones aren't kept
+  });
+
+  it("still counts emails from an account that was deleted", async () => {
+    const leaver = `leaver-${run}`;
+    await getDb().insert(user).values({ id: leaver, name: leaver, email: `${leaver}@example.test` });
+    await email(leaver, 2);
+    await getDb().insert(inviteEmailSends).values(addresses(EMAILS_PER_SITE - 3).map(() => ({})));
+    await getDb().delete(user).where(eq(user.id, leaver));
+    expect((await email(sam, 2)).limit).toContain("today");
+    expect((await email(sam, 1)).invites).toHaveLength(1);
   });
 
   it("doesn't reuse a deleted event's link to invite someone to the app", async () => {
