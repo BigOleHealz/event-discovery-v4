@@ -37,7 +37,7 @@ Venue sites fall into a few families, so we write one adapter per family, not on
 | schema.org Event JSON-LD | Underground Arts | Name, start time, venue, offers straight from the page | Any venue on a modern WordPress or Squarespace theme | Importing: Underground Arts, MilkBoy, Ardmore Music Hall, Chris’ Jazz Cafe, Helium, the Wilma |
 | Etix / Rockhouse WordPress plugin | Johnny Brenda’s | Plugin’s event markup; tickets on Etix | Many indie venues share this plugin | Importing: Johnny Brenda’s, Kung Fu Necktie |
 | AXS / Seated listings | Union Transfer | Venue’s own show list; tickets on AXS | Venues ticketed by AXS | Importing: Union Transfer, Franklin Music Hall |
-| Server-rendered HTML, no structured data | Ensemble Arts Philly | Page HTML, or Stagehand as the fallback | Per venue | Built, waiting for an Anthropic key: Ensemble Arts, the Arden, Suzanne Roberts Theatre, PhilaMOCA |
+| Server-rendered HTML, no structured data | Ensemble Arts Philly | Page HTML, or Stagehand as the fallback | Per venue | Importing: PhilaMOCA, with its own parser. Built, waiting for an Anthropic key: Ensemble Arts, the Arden, Suzanne Roberts Theatre |
 
 City Winery is also imported (`city-winery`), from the public JSON its events page loads.
 
@@ -68,9 +68,12 @@ mostly add sports and big shows. It won’t fill outdoors, family or film, so th
 | 2 | Penn Museum: family days, workshops | HTML calendar, no feed | 15 with exact dates | Low | Built ([#61](https://github.com/BigOleHealz/event-discovery-v4/issues/61)): `penn-museum` |
 | 3 | Keswick Theatre: concerts, comedy | HTML list, no feed | 45 | Low | Built ([#62](https://github.com/BigOleHealz/event-discovery-v4/issues/62)): `axs-venues` |
 | 4 | Colonial Theatre, Phoenixville: concerts and classic films | The data its own calendar page loads. Film times are only in a ticketing feed that refuses crawlers | 20, plus 30 films | Low | Built ([#64](https://github.com/BigOleHealz/event-discovery-v4/issues/64)): `colonial-theatre` |
-| 5 | Bartram’s Garden: free outdoor days | Same calendar plugin as the Schuylkill Center | 0 in winter | Low | Look again in March ([#65](https://github.com/BigOleHealz/event-discovery-v4/issues/65)) |
+| 5 | Every Free Library branch: storytimes, clubs, crafts, films, yoga, talks | The library’s own feed for each branch | About 435 | Low | Built ([#102](https://github.com/BigOleHealz/event-discovery-v4/issues/102)): `free-library` |
+| 6 | PhilaMOCA: cult films, poetry, small concerts | Plain HTML with exact dates | 38 | Low | Built ([#103](https://github.com/BigOleHealz/event-discovery-v4/issues/103)): `rendered-venues` |
+| 7 | Science History Institute and Scott Arboretum: tours, crafts, garden workshops | HTML list; iCal links. `robots.txt` and terms not checked yet | 28 and 12 on one page each | Low to medium | Waiting for network access ([#104](https://github.com/BigOleHealz/event-discovery-v4/issues/104)) |
+| 8 | Bartram’s Garden: free outdoor days | Same calendar plugin as the Schuylkill Center | 0 in winter | Low | Look again in March ([#65](https://github.com/BigOleHealz/event-discovery-v4/issues/65)) |
 
-All five allow our crawler in `robots.txt`. With the first four, the map gains its first outdoors, family,
+Numbers 1 to 6 and 8 allow our crawler in `robots.txt`. With the first four, the map gains its first outdoors, family,
 community and film events. Sports stay missing, which is
 fine for now: Ticketmaster is low priority (Dec 23, 2026), because most people already hear about big games and shows.
 Local events that people wouldn’t otherwise find come first.
@@ -84,6 +87,8 @@ Local events that people wouldn’t otherwise find come first.
 | Penn Today | [Its events page](https://penntoday.upenn.edu/events) listed one event, for students only, and shows no feed. Penn’s schools have their own feeds, but they are mostly seminars |
 | Philadelphia Museum of Art | [Its events page](https://www.philamuseum.org/events) lists only a standing tour |
 | Franklin Institute | [Its calendar](https://fi.edu/en/events-calendar) had two events, one for members only |
+| Ensemble Arts (Kimmel Center, Academy of Music) | Already built, but its [terms](https://www.ensembleartsphilly.org/meta/terms-of-use) forbid automated access. Permission first ([#105](https://github.com/BigOleHealz/event-discovery-v4/issues/105)) |
+| More city calendars | Read 26 more of the city’s public calendars: nothing coming up except online classes and civic meetings |
 | Philadelphia Film Society | [Its site](https://filmadelphia.org) shows date ranges for series, not screening times |
 
 ## Ruled out

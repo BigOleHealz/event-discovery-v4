@@ -22,14 +22,14 @@ Each run also records `last_run_at`, `last_status` and `last_event_count` on the
 | --- | --- | --- |
 | `ticketmaster` | Discovery API, 20 miles around City Hall, 90 days ahead, in 7-day windows | `TICKETMASTER_API_KEY` (skipped without it) |
 | `phila-gov-calendars` | Reads the city's consumer-facing public Google Calendars (Special Events, Parks & Rec, LOVE Park, the Oval, Ring It On, Juneteenth, Black History Month; list in the adapter) as iCal and expands repeats. `config.discover: true` re-lists them from api.phila.gov, which refuses some cloud IPs | nothing |
-| `free-library` | Free Library RSS feeds (all events + author events) | nothing |
+| `free-library` | Free Library RSS feeds: one per library (54), plus author events, films, performances, lectures and two departments of Parkway Central. Each holds about ten events. Desk services and online programs are left out | nothing |
 | `jsonld-venues` | Reads schema.org `Event` JSON-LD from venue pages in `src/sources/philly-venues.ts`: Underground Arts, MilkBoy, Ardmore Music Hall and the Schuylkill Center from their list pages; Chris' Jazz Cafe, Helium (SeatEngine sites) and the Wilma (one TheaterEvent per performance) by following each event's page (`detailLinks`) | nothing |
 | `etix-venues` | Rockhouse WordPress venues (Johnny Brenda's, Kung Fu Necktie): same crawler, following event pages, which carry the JSON-LD | nothing |
 | `axs-venues` | AEG Presents venues (Union Transfer, Franklin Music Hall): the public `events.json` their own calendar pages load (`src/sources/philly-aeg.ts`). The Keswick Theatre has no such file, so its list page is read instead (`format: "html"`) | nothing |
 | `city-winery` | The public JSON API City Winery's events page loads (schema.org Events, one per set) | nothing |
 | `penn-museum` | The museum's calendar pages (HTML). Reads events with exact dates; skips "select dates" listings, virtual events and those only for Penn students or teachers | nothing |
 | `colonial-theatre` | The public WordPress data the theatre's own calendar page loads: concerts, talks and films. Films have dates but no times, because the ticketing feed with their times refuses crawlers | nothing |
-| `rendered-venues` | Same as `ensemble-arts` for the Arden (follows its production pages), the Suzanne Roberts Theatre's events page and PhilaMOCA | Chromium; `ANTHROPIC_API_KEY` |
+| `rendered-venues` | PhilaMOCA, from the plain HTML of its home page (`src/adapters/philamoca.ts`). Also, same as `ensemble-arts`, the Arden (follows its production pages) and the Suzanne Roberts Theatre's events page | PhilaMOCA: nothing. The others: Chromium; `ANTHROPIC_API_KEY` |
 | `ensemble-arts` | Pages whose listings need JavaScript (`src/sources/philly-rendered.ts`): rendered in headless Chromium, then JSON-LD if the rendered page has it, otherwise Claude (Haiku 5.5) extracts the events from the page text | Chromium; `ANTHROPIC_API_KEY` for pages without JSON-LD |
 
 The HTTP client honours robots.txt `Disallow` and `Crawl-delay` (capped at 60 s) for crawled pages.

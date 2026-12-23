@@ -1,4 +1,5 @@
 import type { RenderedVenuePage } from "../adapters/rendered-venues";
+import { MUSIC_VENUE_RULES } from "./philly-venues";
 
 /*
  * Philadelphia venue pages whose event lists need JavaScript and have no structured data,
@@ -28,6 +29,7 @@ export const ENSEMBLE_ARTS: RenderedVenuePage[] = [
 /**
  * Venue pages with no structured data anywhere, read by Claude after rendering. Each was
  * checked for JSON-LD, an events feed and the JSON its page loads first (2026-12-19).
+ * A venue with a `format` has its own exact parser instead.
  */
 export const RENDERED_VENUES: RenderedVenuePage[] = [
   {
@@ -51,9 +53,11 @@ export const RENDERED_VENUES: RenderedVenuePage[] = [
   {
     name: "PhilaMOCA",
     url: "https://www.philamoca.org/",
+    format: "philamoca",
     address: "531 N 12th St",
     lat: 39.9624,
     lng: -75.1575,
     defaultCategoryId: "music",
+    ruleCategories: MUSIC_VENUE_RULES,
   },
 ];
