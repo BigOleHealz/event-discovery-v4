@@ -43,6 +43,47 @@ City Winery is also imported (`city-winery`), from the public JSON its events pa
 
 Original next step, since done for the venues above: build a seed list of about 50 Philadelphia venues, tag each with its pattern, and start with the JSON-LD ones. The Arts Event Finder’s 180 organizations are a good checklist for that seed list even without its data.
 
+## Coverage and what to add next (Dec 23, 2026)
+
+A 90-day import without the Ticketmaster and Anthropic keys holds about 600 upcoming events, and nearly all of them are
+nights out. Counted from a local import of the keyless sources (557 events; the city calendars and some library
+events are missing from it because they need the geocoding key):
+
+| Category | Events | | Category | Events |
+| --- | --- | --- | --- | --- |
+| Music | 374 | | Food & drink | 6 |
+| Comedy | 145 | | Arts & theatre | 3 |
+| Nightlife | 14 | | Festivals & fairs | 1 |
+| Talks & learning | 14 | | Film, sports, outdoors, family, community, tech | 0 |
+
+Weeks hold 32 to 60 events each, so the calendar is even; the gap is variety. Eleven venues supply everything, and
+Helium, City Winery and Chris’ Jazz Cafe supply 60% of it. Ticketmaster should fill sports and theatre. It
+won’t fill outdoors, family or film, so those are where new sources help most.
+
+### Shortlist
+
+| Rank | Source | Access | Upcoming events seen | Effort | Status |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Schuylkill Center: hikes, workdays, children’s programs | Event data on the list page | 48 | Low | Built ([#63](https://github.com/BigOleHealz/event-discovery-v4/issues/63)): `jsonld-venues` |
+| 2 | Penn Museum: family days, workshops | HTML calendar, no feed | 15 with exact dates | Low | Built ([#61](https://github.com/BigOleHealz/event-discovery-v4/issues/61)): `penn-museum` |
+| 3 | Keswick Theatre: concerts, comedy | HTML list, no feed | 45 | Low | Built ([#62](https://github.com/BigOleHealz/event-discovery-v4/issues/62)): `axs-venues` |
+| 4 | Colonial Theatre, Phoenixville: concerts and classic films | Times only on event pages, 30 seconds apart | 21, plus films | Medium | To do ([#64](https://github.com/BigOleHealz/event-discovery-v4/issues/64)) |
+| 5 | Bartram’s Garden: free outdoor days | Same calendar plugin as the Schuylkill Center | 0 in winter | Low | Look again in March ([#65](https://github.com/BigOleHealz/event-discovery-v4/issues/65)) |
+
+All five allow our crawler in `robots.txt`. After the first three, the map gains its first outdoors, family and
+community events. Sports and film stay thin until Ticketmaster and the Colonial are in.
+
+### Checked and not worth building
+
+| Source | Why not |
+| --- | --- |
+| SeatGeek API | Its [API terms](https://seatgeek.com/api-terms) forbid systematically downloading or storing its data, which is what an import does, and require its logo wherever the data appears |
+| Temple University | [Its calendar](https://now.temple.edu/events) shows no feed, and a sample page was mostly admissions sessions and staff training |
+| Penn Today | [Its events page](https://penntoday.upenn.edu/events) listed one event, for students only, and shows no feed. Penn’s schools have their own feeds, but they are mostly seminars |
+| Philadelphia Museum of Art | [Its events page](https://www.philamuseum.org/events) lists only a standing tour |
+| Franklin Institute | [Its calendar](https://fi.edu/en/events-calendar) had two events, one for members only |
+| Philadelphia Film Society | [Its site](https://filmadelphia.org) shows date ranges for series, not screening times |
+
 ## Ruled out
 
 | Source | Why not |

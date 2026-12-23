@@ -6,7 +6,7 @@ import { z } from "zod";
 /** Ordered keyword rules; first match wins. Tested against titles plus a little description. */
 const RULES: [CategoryId, RegExp][] = [
   ["comedy", /\b(comedy|comedian|stand[- ]?up|improv|open mic comedy|roast)\b/i],
-  ["family", /\b(kids?|children'?s?|family|storytime|story time|toddlers?|preschool|puppet|santa|easter egg|after[- ]school)\b/i],
+  ["family", /\b(kids?|children'?s?|family|storytime|story time|toddlers?|preschool|puppet|santa|easter egg|after[- ]school|day[- ]off camp|summer camp)\b/i],
   ["festivals-fairs", /\b(festival|fest|fair|parade|carnival|block party|holiday market|christmas village|flea market)\b/i],
   ["food-drink", /\b(food|beer|wine|tasting|brunch|dinner|cocktail|brew|bbq|chef|cook(ing)?|culinary|happy hour)\b/i],
   ["sports", /\b(vs\.?|versus|game day|marathon|5k|10k|half marathon|tournament|76ers|eagles|phillies|flyers|union|wrestling|boxing|ufc)\b/i],
@@ -17,7 +17,7 @@ const RULES: [CategoryId, RegExp][] = [
   ["education-talks", /\b(lecture|talk|author|book (club|signing|launch)|reading|workshop|classes|class(?! of)|seminar|panel|discussion|course|lesson|tutoring|esl|conversation group)\b/i],
   ["arts-theatre", /\b(theat(er|re)|musical|play|opera|ballet|dance|orchestra|symphony|exhibit(ion)?|gallery|museum|art show|poetry|broadway)\b/i],
   ["music", /\b(concert|live music|band|jazz|blues|choir|quartet|recital|tour|album|acoustic|hip[- ]hop|rock|punk|metal|folk|singer)\b/i],
-  ["community", /\b(volunteer|clean[- ]?up|community|town hall|meetup|support group|cleanup|farmers'? market|vigil|rally)\b/i],
+  ["community", /\b(volunteer|day of service|workday|clean[- ]?up|community|town hall|meetup|support group|cleanup|farmers'? market|vigil|rally)\b/i],
 ];
 
 /**
