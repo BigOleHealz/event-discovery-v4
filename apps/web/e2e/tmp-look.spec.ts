@@ -5,7 +5,9 @@ test("look", async ({ page, context, newPerson }, info) => {
   test.setTimeout(120_000);
   const shot = async (name: string) => {
     await page.waitForTimeout(1500);
-    await page.screenshot({ path: `look/${info.project.name}-${info.repeatEachIndex}-${name}.png`, scale: "css" });
+    if (info.repeatEachIndex) return;
+    const jpg = (await page.screenshot({ type: "jpeg", quality: 45, scale: "css" })).toString("base64");
+    for (let i = 0; i * 3000 < jpg.length; i++) console.log(`IMG ${info.project.name}-${name} ${i} ${jpg.slice(i * 3000, i * 3000 + 3000)}`);
   };
   void randomUUID;
   await context.unrouteAll();
