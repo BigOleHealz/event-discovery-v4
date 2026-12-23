@@ -5,6 +5,7 @@ import type { EventDetails, EventSummary, RsvpStatus } from "@event-discovery/db
 import Link from "next/link";
 import { CLOSED_EVENT_NOTICE, formatPlace, inviteEventState } from "@/lib/invite-event";
 import { directionsHref, formatPrice, formatWhen } from "./event-format";
+import { AddToCalendar, ShareEvent } from "./event-tools";
 import { useRsvp } from "./use-rsvp";
 
 const ON = "border-emerald-700 bg-emerald-700 text-white dark:border-emerald-500 dark:bg-emerald-600";
@@ -120,6 +121,8 @@ export function EventDetail({
               Event page
             </a>
           )}
+          {open && <AddToCalendar event={event} className={`${SMALL} ${OFF}`} />}
+          <ShareEvent event={event} className={`${SMALL} ${OFF}`} />
         </div>
       </div>
       {open && (
