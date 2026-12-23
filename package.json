@@ -18,6 +18,7 @@
     "db:seed:reference": "pnpm --filter @event-discovery/db seed:reference",
     "db:seed:clear": "pnpm --filter @event-discovery/db seed:clear",
     "worker": "pnpm --filter @event-discovery/worker start",
-    "test": "pnpm -r test"
+    "test": "pnpm -r test",
+    "test:e2e": "pnpm --filter @event-discovery/web test:e2e"
   }
 }

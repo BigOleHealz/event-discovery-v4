@@ -17,4 +17,4 @@ Read `docs/plan.md` for scope and `docs/philadelphia-sources.md` for event sourc
 - `location` columns are PostGIS `geometry(point, 4326)`. Write them with `toPoint(lng, lat)`; Drizzle's `{ x, y }` writer sends SRID 0, which Postgres rejects.
 - Schema change: edit `packages/db/src/schema.ts`, run `pnpm db:generate`, commit the migration, then `pnpm db:migrate`. Never edit an applied migration.
 - Categories live in `packages/db/src/categories.ts`; there is no separate "type".
-- Before pushing: `pnpm typecheck && pnpm lint && pnpm test && pnpm build` (CI runs the same with a PostGIS service).
+- Before pushing: `pnpm typecheck && pnpm lint && pnpm test && pnpm build` (CI runs the same with a PostGIS service, plus `pnpm test:e2e`, the phone-size browser tests in `apps/web/e2e`).
