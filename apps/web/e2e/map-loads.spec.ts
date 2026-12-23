@@ -1,7 +1,7 @@
 import { devices, type Page } from "@playwright/test";
 import { detail, expect, openFromList, row, STANDUP, test } from "./helpers";
 
-/** Requests for Google's map code, without which no map load can be used. They never arrive (see playwright.config.ts). */
+/** Requests for Google's map code, without which no map load can be used. They never arrive (see `stopMap`). */
 function watchMap(page: Page): string[] {
   const asked: string[] = [];
   page.on("request", (r) => {
@@ -46,19 +46,18 @@ for (const [name, start] of [
   });
 }
 
-test("a computer starts the map for a shared event", async ({ page, browser }) => {
+test("a computer starts the map for a shared event", async ({ page, newContext }) => {
   const link = await eventLink(page);
-  const context = await browser.newContext({ ...devices["Desktop Chrome"] });
+  const context = await newContext({ ...devices["Desktop Chrome"] });
   const computer = await context.newPage();
   const asked = watchMap(computer);
   await computer.goto(link);
   await expect.poll(() => asked.length).toBeGreaterThan(0);
-  await context.close();
 });
 
-test("a crawler reads events and starts no map", async ({ page, browser }) => {
+test("a crawler reads events and starts no map", async ({ page, newContext }) => {
   const link = await eventLink(page);
-  const context = await browser.newContext({ userAgent: "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)" });
+  const context = await newContext({ userAgent: "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)" });
   const crawler = await context.newPage();
   const asked = watchMap(crawler);
   await crawler.goto(link);
@@ -66,5 +65,4 @@ test("a crawler reads events and starts no map", async ({ page, browser }) => {
   await crawler.goto("/");
   await expect(row(crawler, STANDUP)).toBeAttached();
   expect(asked).toEqual([]);
-  await context.close();
 });

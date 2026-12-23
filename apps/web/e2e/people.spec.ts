@@ -23,10 +23,34 @@ test("signed out, I'm going leads to Google, and is saved on return", async ({ p
   await (await newPerson("Robin Reed")).signIn(context);
   await page.goto(eventUrl);
   await expect(goingButton(page)).toHaveAttribute("aria-pressed", "true");
+  await expect(goingButton(page)).toBeEnabled(); // saved
 
   await page.goto("/my-events");
   await expect(page.getByRole("link", { name: new RegExp(`${STANDUP}.*Going`) })).toBeVisible();
   await expectNoSidewaysScroll(page);
+});
+
+test("an answer is saved even when the visitor leaves at once", async ({ page, context, newPerson }) => {
+  await (await newPerson("Robin Reed")).signIn(context);
+  await openFromList(page, STANDUP);
+  const url = page.url();
+  await goingButton(page).click();
+  await page.goto("/my-events");
+  await expect(async () => {
+    await page.goto(url);
+    await expect(goingButton(page)).toBeEnabled();
+    await expect(goingButton(page)).toHaveAttribute("aria-pressed", "true", { timeout: 200 });
+  }).toPass({ timeout: 10_000 });
+});
+
+test("going back from Google leaves the button ready", async ({ page }) => {
+  await stopAtGoogle(page);
+  await openFromList(page, STANDUP);
+  await goingButton(page).click();
+  await expect(page.getByRole("heading", { name: "Google" })).toBeVisible();
+  await page.goBack();
+  await expect(goingButton(page)).toBeEnabled();
+  await expect(goingButton(page)).toHaveAttribute("aria-pressed", "false");
 });
 
 test("giving up at Google leaves nothing behind", async ({ page, context, newPerson }) => {
@@ -44,7 +68,7 @@ test("giving up at Google leaves nothing behind", async ({ page, context, newPer
   await expect(goingButton(page)).toHaveAttribute("aria-pressed", "false");
 });
 
-test("an invite goes from one phone to another and is counted", async ({ page, context, browser, newPerson }) => {
+test("an invite goes from one phone to another and is counted", async ({ page, context, newContext, newPerson }) => {
   await context.addInitScript(() => {
     navigator.share = async (data) => void ((window as { shared?: ShareData }).shared = data);
   });
@@ -65,7 +89,7 @@ test("an invite goes from one phone to another and is counted", async ({ page, c
   await expect(count("Sent")).toHaveText("1");
   await expect(count("Opened")).toHaveText("0");
 
-  const friendContext = await browser.newContext();
+  const friendContext = await newContext();
   await (await newPerson("Ben Friend")).signIn(friendContext);
   const friend = await friendContext.newPage();
   const errors = watchErrors(friend);
@@ -80,10 +104,9 @@ test("an invite goes from one phone to another and is counted", async ({ page, c
   await expect(count("Accepted")).toHaveText("1");
   await expect(count("Going")).toHaveText("1");
   expect(errors).toEqual([]);
-  await friendContext.close();
 });
 
-test("one person's answers and invites don't show to another", async ({ page, context, browser, newPerson }) => {
+test("one person's answers and invites don't show to another", async ({ page, context, newContext, newPerson }) => {
   await (await newPerson("Ada Host")).signIn(context);
   await openFromList(page, STANDUP);
   const eventUrl = page.url();
@@ -93,7 +116,7 @@ test("one person's answers and invites don't show to another", async ({ page, co
   await page.goto("/my-events");
   await expect(page.getByRole("link", { name: new RegExp(STANDUP) })).toBeVisible();
 
-  const otherContext = await browser.newContext();
+  const otherContext = await newContext();
   await (await newPerson("Cal Other")).signIn(otherContext);
   const other = await otherContext.newPage();
   await other.goto("/my-events");
@@ -102,14 +125,12 @@ test("one person's answers and invites don't show to another", async ({ page, co
   await expect(goingButton(other)).toBeEnabled();
   await expect(goingButton(other)).toHaveAttribute("aria-pressed", "false");
   await expect(other.getByText("Ada")).toHaveCount(0);
-  await otherContext.close();
 
-  const strangerContext = await browser.newContext();
+  const strangerContext = await newContext();
   const stranger = await strangerContext.newPage();
   await stranger.goto("/my-events");
   await expect(stranger.getByText(/^Sign in to see the events/)).toBeVisible();
   for (const path of ["/api/invites/stats", "/api/me/interests", "/api/recommendations"]) {
     expect((await stranger.request.get(path)).status(), path).toBe(401);
   }
-  await strangerContext.close();
 });

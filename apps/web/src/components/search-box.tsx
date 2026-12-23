@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { hasKeywords, MAX_KEYWORDS_LENGTH } from "@/lib/filters";
 import { PLACE_MESSAGES } from "@/lib/places";
 import type { SearchPlace } from "./filters-panel";
@@ -35,6 +35,22 @@ export function SearchBox({
   }
   const inputRef = useRef<HTMLInputElement>(null);
   const choicesId = useId();
+  // On a slow connection people type before the page is ready to listen, and React would then empty the box.
+  // Pressing Enter that early makes the browser submit the form itself, which loads the page again with `?q=`.
+  const pickUpEarlyWords = useEffectEvent(() => {
+    const input = inputRef.current;
+    const submitted = new URLSearchParams(window.location.search).get("q")?.trim() ?? "";
+    if (submitted) {
+      window.history.replaceState(null, "", "/");
+      if (hasKeywords(submitted)) onSearchEvents(submitted.slice(0, MAX_KEYWORDS_LENGTH));
+    } else if (input?.value) {
+      setText(input.value);
+      setOpen(document.activeElement === input);
+    }
+  });
+  useEffect(() => {
+    void (async () => pickUpEarlyWords())();
+  }, []);
   const typed = text.trim();
   const choosing = open && hasKeywords(typed);
 
@@ -82,6 +98,7 @@ export function SearchBox({
       <input
         ref={inputRef}
         type="search"
+        name="q"
         enterKeyHint="search"
         autoComplete="off"
         maxLength={MAX_KEYWORDS_LENGTH}
