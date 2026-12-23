@@ -58,13 +58,18 @@ export function AccountMenu({ name, signInEnabled }: { name: string | null; sign
             Invite friends
           </Link>
           {name ? (
-            <button
-              type="button"
-              className={ITEM}
-              onClick={() => authClient.signOut().then(() => window.location.reload())}
-            >
-              Sign out
-            </button>
+            <>
+              <button
+                type="button"
+                className={ITEM}
+                onClick={() => authClient.signOut().then(() => window.location.reload())}
+              >
+                Sign out
+              </button>
+              <Link href="/account/delete" className={ITEM} onClick={() => setOpen(false)}>
+                Delete account
+              </Link>
+            </>
           ) : signInEnabled ? (
             <>
               <button type="button" className={ITEM} onClick={() => signIn(window.location.pathname)}>

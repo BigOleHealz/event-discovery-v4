@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { authClient } from "@/lib/auth-client";
 import { useSignIn } from "./use-sign-in";
 
@@ -41,6 +42,9 @@ export function SignOutButton({ name }: { name: string }) {
       >
         Sign out
       </button>
+      <Link href="/account/delete" className="whitespace-nowrap underline-offset-2 hover:underline">
+        Delete account
+      </Link>
     </div>
   );
 }
