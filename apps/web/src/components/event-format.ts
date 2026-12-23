@@ -27,11 +27,18 @@ export function formatTime(startsAt: Date): string {
   return time === "12:00 AM" ? "time not listed" : time;
 }
 
-/** In the event's local time, so the server and every visitor show the same thing. */
-export function formatWhen(iso: string): string {
+/**
+ * "Sat, Dec 26, 8:00 PM", in the event's local time, so the server and every visitor show the same thing.
+ * Give `end` to add the last day of an event that runs over several.
+ */
+export function formatWhen(iso: string, end: string | null = null): string {
   const startsAt = new Date(iso);
-  const date = startsAt.toLocaleDateString("en-US", { timeZone: DEFAULT_TIME_ZONE, weekday: "short", month: "short", day: "numeric" });
-  return `${date}, ${formatTime(startsAt)}`;
+  const day = (d: Date) =>
+    d.toLocaleDateString("en-US", { timeZone: DEFAULT_TIME_ZONE, weekday: "short", month: "short", day: "numeric" });
+  const when = `${day(startsAt)}, ${formatTime(startsAt)}`;
+  // More than a day, or every late show that ends after midnight would seem to last two.
+  const lasts = end ? Date.parse(end) - startsAt.getTime() : 0;
+  return lasts > 86_400_000 ? `${when}, until ${day(new Date(Date.parse(end!) - 1))}` : when;
 }
 
 /** "Jan 14". */

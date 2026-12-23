@@ -18,7 +18,7 @@ export async function generateMetadata({ params }: PageProps<"/events/[id]">): P
   const event = await getEvent((await params).id);
   if (!event) return { title: `Event not found · ${SITE_TITLE}`, robots: { index: false } };
   const title = eventTitle(event);
-  const description = [formatWhen(event.startsAt), formatPlace(event)].filter(Boolean).join(" · ");
+  const description = [formatWhen(event.startsAt, event.endsAt), formatPlace(event)].filter(Boolean).join(" · ");
   const images = event.imageUrl ? [event.imageUrl] : undefined;
   return {
     title: `${title} · ${SITE_TITLE}`,

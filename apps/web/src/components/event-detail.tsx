@@ -23,12 +23,15 @@ export function EventDetail({
   event,
   loadFailed = false,
   onBack,
+  onOpen,
   onRsvpChange,
 }: {
   event: EventSummary & Partial<EventDetails>;
   /** The rest of the event could not be loaded. */
   loadFailed?: boolean;
   onBack: () => void;
+  /** Opens another date of the same show. */
+  onOpen: (e: EventSummary) => void;
   onRsvpChange?: () => void;
 }) {
   const rsvp = useRsvp(event.id, onRsvpChange);
@@ -84,7 +87,7 @@ export function EventDetail({
           <div>
             <dt className="sr-only">When</dt>
             <dd className={`font-semibold md:font-normal ${state === "cancelled" ? "line-through" : ""}`}>
-              {formatWhen(event.startsAt)}
+              {formatWhen(event.startsAt, event.endsAt)}
             </dd>
           </div>
           <div>
@@ -124,6 +127,20 @@ export function EventDetail({
           {open && <AddToCalendar event={event} className={`${SMALL} ${OFF}`} />}
           <ShareEvent event={event} className={`${SMALL} ${OFF}`} />
         </div>
+        {event.otherDates && event.otherDates.length > 0 && (
+          <section className="pt-1">
+            <h3 className="font-semibold">Other dates</h3>
+            <ul className="mt-2 flex flex-wrap gap-2">
+              {event.otherDates.map((e) => (
+                <li key={e.id}>
+                  <button type="button" onClick={() => onOpen(e)} className={`${SMALL} ${OFF}`}>
+                    {formatWhen(e.startsAt)}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
       </div>
       {open && (
         <div className="sticky bottom-0 mt-auto border-t bg-white px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:static md:mt-0 md:border-0 md:pt-0 dark:bg-neutral-900">
