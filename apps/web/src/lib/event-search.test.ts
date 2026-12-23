@@ -28,6 +28,15 @@ describe("parseEventSearch", () => {
     expect(r.search.timeZone).toBe("America/New_York");
     expect(r.search.near).toEqual({ lng: -75.16, lat: 39.95, radiusKm: 5 });
   });
+  it("parses keywords and rejects ones it can't use", () => {
+    const base = "bbox=-75.3,39.85,-75,40.05";
+    const r = p(`${base}&q=%20city%20winery%20`);
+    expect(r.ok && r.search.keywords).toBe("city winery");
+    const blank = p(`${base}&q=`);
+    expect(blank.ok && blank.search.keywords).toBe(undefined);
+    expect(p(`${base}&q=!!!`).ok).toBe(false);
+    expect(p(`${base}&q=${"a".repeat(121)}`).ok).toBe(false);
+  });
   it("rejects bad time of day, time zone, point or radius", () => {
     const base = "bbox=-75.3,39.85,-75,40.05";
     expect(p(`${base}&timeOfDay=dawn`).ok).toBe(false);

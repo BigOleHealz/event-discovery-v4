@@ -89,6 +89,8 @@ export type EventSearch = {
   timeZone?: string;
   /** Only events within `radiusKm` of this point. */
   near?: { lng: number; lat: number; radiusKm: number };
+  /** Only events that match every one of these words; see `matchKeywords`. */
+  keywords?: string;
   /** Defaults to, and is capped at, `MAX_SEARCH_EVENTS`. */
   limit?: number;
 };
@@ -116,7 +118,7 @@ export type EventSummary = {
 };
 
 export type EventSearchResult = {
-  /** Soonest first, at most `MAX_SEARCH_EVENTS`. */
+  /** Soonest first (with keywords, title and venue matches lead), at most `MAX_SEARCH_EVENTS`. */
   events: EventSummary[];
   /** How many events match, including any past the limit. */
   total: number;

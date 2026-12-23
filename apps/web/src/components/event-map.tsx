@@ -12,16 +12,19 @@ import type { BBox, EventDetails, EventSearchResult, EventSummary } from "@event
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import {
+  activeFilterCount,
   bboxAround,
+  bboxOf,
   buildEventQuery,
   DEFAULT_FILTERS,
+  EVERYWHERE,
   formatMiles,
   milesToKm,
   type Filters,
   type Point,
 } from "@/lib/filters";
 import { eventIdFromPath, leaveEventPath, showEventPath } from "@/lib/event-path";
-import { searchPlace } from "@/lib/places";
+import { PLACE_MESSAGES, searchPlace } from "@/lib/places";
 import { latBelow, MAP_BOTTOM_PX, NEXT_SNAP, SNAP_CLASS, snapHeights, TOP_BAR_PX, type Snap } from "@/lib/sheet";
 import { groupByLocation, type VenueGroup } from "@/lib/venue-groups";
 import { ClusteredEventMarkers } from "./clustered-markers";
@@ -31,6 +34,7 @@ import { EventList } from "./event-list";
 import { FiltersPanel } from "./filters-panel";
 import { FiltersScreen } from "./filters-screen";
 import { ForYou } from "./for-you";
+import { SearchBox } from "./search-box";
 import { TopBar } from "./top-bar";
 import { useIsPhone } from "./use-is-phone";
 import { useSheet } from "./use-sheet";
@@ -55,6 +59,9 @@ export function EventMap(props: { account: ReactNode; /** Opened first, on an ev
   );
 }
 
+const EMPTY_ACTION =
+  "min-h-11 max-w-full truncate rounded-full border px-4 font-medium text-neutral-900 md:min-h-8 md:px-3 md:text-xs dark:text-neutral-100";
+
 type Center = { point: Point; label: string; /** Bumps whenever the map should move to `point`. */ moveId: number };
 
 function Discovery({
@@ -68,8 +75,11 @@ function Discovery({
 }) {
   const isPhone = useIsPhone();
   const { snap, setSnap, sheetRef, scrollRef, headerProps } = useSheet(isPhone);
+  const listScroll = useRef(0);
   const [notice, setNotice] = useState<string | null>(null);
   const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
+  /** The keyword search in effect; `id` changes with every search, so the map moves again for a repeated one. */
+  const [search, setSearch] = useState({ keywords: "", id: 0 });
   const [center, setCenter] = useState<Center>({ point: DEFAULT_CENTER, label: "Philadelphia (default)", moveId: 0 });
   const [bounds, setBounds] = useState<BBox | null>(null);
   /** The list's area while an event is open, so the list is unchanged on the way back. */
@@ -147,12 +157,44 @@ function Discovery({
     }
     return result.status;
   }, []);
+  /** From the search box: the place replaces any keyword search, so the list shows what's on there. */
+  const switchToPlace = useCallback(
+    async (query: string) => {
+      const status = await goToPlace(query);
+      if (status === "found") {
+        setSearch((s) => (s.keywords ? { keywords: "", id: s.id + 1 } : s));
+        setVenueKey(null);
+        setTab("all");
+      }
+      return status;
+    },
+    [goToPlace],
+  );
+  const searchEvents = useCallback(
+    (keywords: string) => {
+      setSearch((s) => (keywords || s.keywords ? { keywords, id: s.id + 1 } : s));
+      if (!keywords) return;
+      setVenueKey(null);
+      setTab("all");
+      setSnap("half");
+      listScroll.current = 0;
+      if (scrollRef.current) scrollRef.current.scrollTop = 0;
+    },
+    [scrollRef, setSnap],
+  );
 
   // List-only mode has no map to report bounds, so use a box around the centre.
-  const queryBounds = mapEnabled
-    ? (heldBounds ?? bounds)
-    : bboxAround(center.point, filters.radiusKm ?? LIST_ONLY_RADIUS_KM);
-  const { events, total, loading, error } = useEvents(queryBounds, filters, center.point);
+  const queryBounds = search.keywords
+    ? EVERYWHERE
+    : mapEnabled
+      ? (heldBounds ?? bounds)
+      : bboxAround(center.point, filters.radiusKm ?? LIST_ONLY_RADIUS_KM);
+  const { events, total, loading, error } = useEvents(queryBounds, filters, center.point, search.keywords);
+  /** Where a keyword search's results are, for the map to show. */
+  const found = useMemo(() => {
+    const bbox = search.keywords && !loading && !error ? bboxOf(events) : null;
+    return bbox && { bbox, searchId: search.id };
+  }, [search, loading, error, events]);
 
   /** "For you" picks, reported by the panel so the map can show just them. */
   const [forYouEvents, setForYouEvents] = useState<EventSummary[]>([]);
@@ -160,7 +202,7 @@ function Discovery({
   const detail: (EventSummary & Partial<EventDetails>) | null = eventId ? (opened[eventId] ?? listed.find((e) => e.id === eventId) ?? null) : null;
   // With an event open the list holds still, so pins for the area on screen come from their own search.
   const around = useEvents(
-    mapEnabled && eventId && tab === "all" && bounds !== heldBounds ? bounds : null,
+    mapEnabled && !search.keywords && eventId && tab === "all" && bounds !== heldBounds ? bounds : null,
     filters,
     center.point,
   );
@@ -221,7 +263,6 @@ function Discovery({
   }, [missingId]);
 
   // The list and the event share one scroller: start each event at its top, and put the list back where it was.
-  const listScroll = useRef(0);
   useLayoutEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = eventId ? 0 : listScroll.current;
   }, [eventId, scrollRef]);
@@ -259,7 +300,9 @@ function Discovery({
           ? "Couldn't load events"
           : loading
             ? "Loading events…"
-            : `${countLabel} here`;
+            : search.keywords
+              ? `${countLabel} for “${search.keywords}”`
+              : `${countLabel} here`;
   const resultLabel =
     tab === "for-you"
       ? forYouEvents.length
@@ -268,6 +311,32 @@ function Discovery({
       : loading
         ? "Loading…"
         : `Show ${countLabel}`;
+
+  const noMatches = search.keywords ? (
+    <>
+      <p>
+        No events match “{search.keywords}”.
+        {activeFilterCount(filters) > 0 && " Your filters may be hiding some."}
+      </p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {activeFilterCount(filters) > 0 && (
+          <button type="button" className={EMPTY_ACTION} onClick={() => setFilters(DEFAULT_FILTERS)}>
+            Clear filters
+          </button>
+        )}
+        <button
+          type="button"
+          className={EMPTY_ACTION}
+          onClick={async () => {
+            const status = await switchToPlace(search.keywords);
+            setNotice(status === "found" ? null : PLACE_MESSAGES[status]);
+          }}
+        >
+          Go to place: {search.keywords}
+        </button>
+      </div>
+    </>
+  ) : undefined;
 
   const filtersPanel = (fullScreen: boolean) => (
     <FiltersPanel
@@ -298,7 +367,9 @@ function Discovery({
           filters={filters}
           onChange={setFilters}
           onOpenFilters={() => setFiltersOpen(true)}
-          onSearchPlace={goToPlace}
+          keywords={search.keywords}
+          onSearchEvents={searchEvents}
+          onSearchPlace={switchToPlace}
           account={account}
           notice={notice}
           onNotice={setNotice}
@@ -394,7 +465,15 @@ function Discovery({
           ) : null}
           {/* Kept mounted behind the detail panel so "For you" state survives. */}
           <div hidden={Boolean(eventId)}>
-            <div className="hidden border-b md:block">{filtersPanel(false)}</div>
+            <div className="hidden border-b md:block">
+              <div className="px-4 pt-3">
+                <SearchBox keywords={search.keywords} onSearchEvents={searchEvents} onSearchPlace={switchToPlace} onNotice={setNotice} />
+                <p role="status" className="text-xs text-neutral-600 dark:text-neutral-400">
+                  {notice && <span className="block pt-2">{notice}</span>}
+                </p>
+              </div>
+              {filtersPanel(false)}
+            </div>
             {venue && (
               <>
                 <div className="flex items-center justify-between gap-2 border-b bg-neutral-50 px-4 text-sm md:py-2 md:text-xs dark:bg-neutral-800">
@@ -424,7 +503,7 @@ function Discovery({
               />
             </div>
             {!venue && tab === "all" && (
-              <EventList events={events} total={total} loading={loading} error={error} selectedId={null} onSelect={openEvent} />
+              <EventList events={events} total={total} loading={loading} error={error} selectedId={null} onSelect={openEvent} empty={noMatches} />
             )}
           </div>
         </div>
@@ -440,6 +519,7 @@ function Discovery({
             onSelectEvent={openEventFromPin}
             onSelectVenue={selectVenue}
             center={center}
+            found={found}
             radiusKm={filters.radiusKm}
             onBounds={onMapIdle}
             phoneSnap={isPhone ? snap : null}
@@ -453,7 +533,7 @@ function Discovery({
 }
 
 /** Loads events for the current bounds and filters, cancelling any request still in flight. */
-function useEvents(bounds: BBox | null, filters: Filters, center: Point) {
+function useEvents(bounds: BBox | null, filters: Filters, center: Point, keywords = "") {
   const [result, setResult] = useState<EventSearchResult & { key: string; error: string | null }>({
     key: "",
     events: [],
@@ -463,7 +543,7 @@ function useEvents(bounds: BBox | null, filters: Filters, center: Point) {
   // The centre only matters to the query when a distance filter is on.
   const nearLat = filters.radiusKm === null ? null : center.lat;
   const nearLng = filters.radiusKm === null ? null : center.lng;
-  const key = bounds ? JSON.stringify([bounds, filters, nearLat, nearLng]) : "";
+  const key = bounds ? JSON.stringify([bounds, filters, nearLat, nearLng, keywords]) : "";
 
   useEffect(() => {
     if (!bounds) return;
@@ -471,6 +551,7 @@ function useEvents(bounds: BBox | null, filters: Filters, center: Point) {
     const query = buildEventQuery({
       bbox: bounds,
       filters,
+      keywords,
       center: { lat: nearLat ?? 0, lng: nearLng ?? 0 },
       now: new Date(),
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -501,7 +582,12 @@ interface HeldViews {
   /** The last requested move, and the last radius fitted, that the map has already made. */
   moveId: number;
   fitted: string | null;
+  /** The last keyword search whose results the map has moved to. */
+  searchId: number | null;
 }
+
+/** Where a keyword search's results are. */
+type Found = { bbox: BBox; searchId: number };
 
 function MapView({
   groups,
@@ -510,6 +596,7 @@ function MapView({
   onSelectEvent,
   onSelectVenue,
   center,
+  found,
   radiusKm,
   onBounds,
   phoneSnap,
@@ -520,13 +607,14 @@ function MapView({
   onSelectEvent: (e: EventSummary) => void;
   onSelectVenue: (g: VenueGroup) => void;
   center: Center;
+  found: Found | null;
   radiusKm: number | null;
   onBounds: (b: BBox) => void;
   /** The sheet's position on phones, null on desktop. */
   phoneSnap: Snap | null;
 }) {
   // Held here because the map and its children are rebuilt after a visit to another page.
-  const viewsRef = useRef<HeldViews>({ last: null, beforeEvent: null, moveId: -1, fitted: null });
+  const viewsRef = useRef<HeldViews>({ last: null, beforeEvent: null, moveId: -1, fitted: null, searchId: null });
 
   const onIdle = useCallback(
     (ev: GoogleMapEvent) => {
@@ -560,6 +648,7 @@ function MapView({
       >
         <MapController
           center={center}
+          found={found}
           radiusKm={radiusKm}
           focusLat={active?.lat ?? null}
           focusLng={active?.lng ?? null}
@@ -586,6 +675,7 @@ function MapView({
 /** Imperative map work: move to a new centre, show the search radius, pan to the selected event. */
 function MapController({
   center,
+  found,
   radiusKm,
   focusLat,
   focusLng,
@@ -594,6 +684,7 @@ function MapController({
   phoneSnap,
 }: {
   center: Center;
+  found: Found | null;
   radiusKm: number | null;
   /** When set, the map pans here (the active event or venue). */
   focusLat: number | null;
@@ -683,6 +774,13 @@ function MapController({
       circleRef.current = null;
     };
   }, [map, radiusKm, center, viewsRef]);
+
+  // Show the results of a new keyword search. Later filter changes leave the map where the visitor put it.
+  useEffect(() => {
+    if (!map || !found || viewsRef.current.searchId === found.searchId) return;
+    viewsRef.current.searchId = found.searchId;
+    fitIntoView(found.bbox);
+  }, [map, found, viewsRef]);
 
   useEffect(() => {
     if (map && focusLat !== null && focusLng !== null) panIntoView({ lat: focusLat, lng: focusLng });
