@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { normalizedEventSchema } from "@event-discovery/db/types";
 import { type AegEvent, eventsFromAegHtml, normalizeAegEvent } from "../src/adapters/aeg-venues";
 import { normalizeCityWineryEvent } from "../src/adapters/city-winery";
-import { type ColonialPost, eventsFromColonialPost } from "../src/adapters/colonial-theatre";
+import { type ColonialPost, colonialTheatre, eventsFromColonialPost } from "../src/adapters/colonial-theatre";
 import { detailLinks, normalizeJsonLdEvent } from "../src/adapters/jsonld-venues";
 import { eventsFromPennCard } from "../src/adapters/penn-museum";
 import { sameStreetAddress } from "../src/lib/address";
@@ -226,5 +226,24 @@ describe("Colonial Theatre", () => {
     expect(normalizedEventSchema.safeParse(solaris).success).toBe(true);
     expect(solaris).toMatchObject({ title: "Solaris (1972)", categoryId: "film", description: "Directed by Andrei Tarkovsky. Science Fiction, 2h 47m" });
     expect(read(data.films, "Dune").length).toBeGreaterThan(3);
+  });
+
+  it("reads films back past the first page, last edited first, and says when there may be more", async () => {
+    const old = { ...data.films[0]!, acf: { ...data.films[0]!.acf, film_showdates: [{ film_showdate: "20250101" }] } };
+    const solaris = data.films.find((p) => p.title.rendered.includes("Solaris"))!;
+    const urls: string[] = [];
+    const unread: (string | undefined)[] = [];
+    const json = async (url: string) => {
+      urls.push(url);
+      if (url.includes("/events?")) return [];
+      return url.includes("&page=2&") ? [solaris, ...Array(99).fill(old)] : Array(100).fill(old);
+    };
+    const ctx = { http: { json }, now: new Date("2026-12-23T12:00:00Z"), log: () => {}, reportUnread: (url?: string) => unread.push(url) };
+    const titles: string[] = [];
+    for await (const e of colonialTheatre.fetchEvents({} as never, ctx as never)) titles.push(e.title);
+    expect(titles).toEqual(["Solaris (1972)"]);
+    expect(urls).toHaveLength(3);
+    expect(urls.every((u) => u.includes("orderby=modified"))).toBe(true);
+    expect(unread).toEqual(["https://thecolonialtheatre.com/wp-json/wp/v2/films"]);
   });
 });

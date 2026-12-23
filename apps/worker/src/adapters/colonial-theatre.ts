@@ -8,8 +8,12 @@ import type { SourceAdapter } from "./types";
 
 const SOURCE_ID = "colonial-theatre";
 const API = "https://thecolonialtheatre.com/wp-json/wp/v2";
-/** Newest first, so a hundred reaches back about a year of announcements. */
-const listUrl = (type: "events" | "films") => `${API}/${type}?per_page=100&_fields=id,link,title,class_list,acf`;
+const PAGE_SIZE = 100;
+/** Films come back under their old post, some untouched for months, so they need to be read further back. */
+const PAGES = { events: 1, films: 2 };
+/** Last edited first: "Die Hard" gets a new date each December on a post from years ago. */
+const listUrl = (type: "events" | "films", page: number) =>
+  `${API}/${type}?per_page=${PAGE_SIZE}&page=${page}&orderby=modified&_fields=id,link,title,class_list,acf`;
 
 const VENUE = { name: "The Colonial Theatre", address: "227 Bridge St", city: "Phoenixville", region: "PA", postalCode: "19460", lat: 40.1339, lng: -75.5172 };
 
@@ -21,12 +25,19 @@ const VENUE = { name: "The Colonial Theatre", address: "227 Bridge St", city: "P
 export const colonialTheatre: SourceAdapter = {
   sourceId: SOURCE_ID,
   async *fetchEvents(_source, ctx) {
-    // robots.txt asks for 30 seconds between requests, which is why this is two and not one per event.
+    // robots.txt asks for 30 seconds between requests, which is why this is three and not one per event.
     for (const type of ["events", "films"] as const) {
-      const url = listUrl(type);
-      const posts = await ctx.http.json<ColonialPost[]>(url, { signal: ctx.signal, respectRobots: true });
-      const events = posts.flatMap((p) => eventsFromColonialPost(p, url));
-      ctx.log(`${events.filter((e) => (e.endsAt ?? e.startsAt) >= ctx.now).length} upcoming ${type}`);
+      const sourceUrl = `${API}/${type}`;
+      const events: NormalizedEvent[] = [];
+      for (let page = 1; page <= PAGES[type]; page++) {
+        const posts = await ctx.http.json<ColonialPost[]>(listUrl(type, page), { signal: ctx.signal, respectRobots: true });
+        const found = posts.flatMap((p) => eventsFromColonialPost(p, sourceUrl)).filter((e) => (e.endsAt ?? e.startsAt) >= ctx.now);
+        events.push(...found);
+        if (posts.length < PAGE_SIZE) break;
+        // Dates this far back mean there may be more on the next page.
+        if (page === PAGES[type] && found.length) ctx.reportUnread(sourceUrl);
+      }
+      ctx.log(`${events.length} upcoming ${type}`);
       yield* uniqueByPerformance(events);
     }
   },
