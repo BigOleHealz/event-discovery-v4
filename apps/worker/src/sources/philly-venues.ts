@@ -26,6 +26,8 @@ export type VenuePage = {
   ruleCategories?: CategoryId[];
   /** The site writes price 0 when it has no price, so 0 means unknown, not free. */
   zeroPriceUnknown?: boolean;
+  /** Leaves out events whose title or place name matches this regular expression (any case), such as online ones. */
+  skip?: string;
   enabled?: boolean;
   /** Free-text note: how it was checked and when. */
   note?: string;
@@ -107,6 +109,20 @@ export const PHILLY_JSONLD_VENUES: VenuePage[] = [
     lng: -75.2448,
     defaultCategoryId: "family",
     note: "Nature centre: hikes, workdays and children's programs. 36 Event objects on the first three pages, 2026-12-23.",
+  },
+  {
+    name: "Scott Arboretum",
+    url: "https://www.scottarboretum.org/calendar/list/",
+    // Twelve events a page. A page past the last one is empty, not an error.
+    extraUrls: [2, 3, 4].map((n) => `https://www.scottarboretum.org/calendar/list/page/${n}/`),
+    address: "500 College Ave",
+    lat: 39.9061,
+    lng: -75.3523,
+    defaultCategoryId: "education-talks",
+    // Its garden tours would otherwise count as music ("tour").
+    ruleCategories: ["family", "outdoors-fitness"],
+    skip: "^virtual\\b|\\bmembers[- ]only\\b",
+    note: "Swarthmore garden: tours, talks, workshops, children's sessions. 37 Event objects on four pages, 2026-12-23. No terms page; robots.txt allows everything.",
   },
 ];
 
