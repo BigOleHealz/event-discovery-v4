@@ -69,10 +69,12 @@ jobs:
       - run: pnpm --filter @event-discovery/web exec playwright install --with-deps --only-shell chromium webkit
       - run: pnpm db:migrate
       - run: pnpm db:seed
-      - run: pnpm test:e2e
+      - run: pnpm test:e2e --project webkit --project webkit-small --repeat-each 4
       - uses: actions/upload-artifact@v4
-        if: failure()
+        if: always()
         with:
           name: browser-test-results
-          path: apps/web/test-results
+          path: |
+            apps/web/test-results
+            apps/web/look
           retention-days: 7
