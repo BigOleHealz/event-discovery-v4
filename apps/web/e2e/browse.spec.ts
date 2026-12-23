@@ -1,4 +1,12 @@
+import type { Locator } from "@playwright/test";
 import { detail, expect, expectNoSidewaysScroll, openFromList, ORCHESTRA, row, rows, STANDUP, test } from "./helpers";
+
+/** Not in the middle of its animation. */
+async function settled(el: Locator): Promise<boolean> {
+  const before = await el.boundingBox();
+  await el.page().waitForTimeout(60);
+  return JSON.stringify(before) === JSON.stringify(await el.boundingBox());
+}
 
 test("the list opens with events, and a quick filter narrows it", async ({ page }) => {
   await page.goto("/");
@@ -78,4 +86,64 @@ test("a shared event link opens the event, with a file for the calendar", async 
 test("an event that doesn't exist says so", async ({ page }) => {
   await page.goto("/events/00000000-0000-4000-8000-000000000000");
   await expect(page.getByRole("heading", { name: "Event not found" })).toBeVisible();
+});
+
+test("the list is raised and lowered by dragging its handle or tapping it", async ({ page }) => {
+  await page.goto("/");
+  await expect(row(page, STANDUP)).toBeAttached();
+  const sheet = page.getByRole("complementary", { name: "Events" });
+  const handle = sheet.getByRole("button", { name: /event list\./ });
+  await expect(sheet).toHaveAttribute("data-snap", "half");
+
+  const drag = async (by: number) => {
+    await expect.poll(async () => settled(sheet)).toBe(true);
+    const box = (await handle.boundingBox())!;
+    const [x, y] = [box.x + box.width / 2, box.y + 20];
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    // A finger stays with what it touched. A mouse only does once the drag has begun, so begin it on the handle.
+    await page.mouse.move(x, y + Math.sign(by) * 8, { steps: 2 });
+    await page.mouse.move(x, y + by, { steps: 10 });
+    await page.mouse.up();
+  };
+  await drag(-250);
+  await expect(sheet).toHaveAttribute("data-snap", "full");
+  await drag(600);
+  await expect(sheet).toHaveAttribute("data-snap", "peek");
+  await expect(handle).toBeInViewport({ ratio: 1 });
+  await handle.click();
+  await expect(sheet).toHaveAttribute("data-snap", "half");
+  await expect(row(page, STANDUP)).toBeVisible();
+});
+
+test("Share hands the event's address to the phone, or copies it", async ({ page }) => {
+  await openFromList(page, STANDUP);
+  const url = page.url();
+  await page.evaluate(() => {
+    const share = async (data: ShareData) => void ((window as { shared?: ShareData }).shared = data);
+    Object.defineProperty(navigator, "share", { configurable: true, value: share });
+  });
+  await detail(page).getByRole("button", { name: "Share" }).click();
+  expect(await page.evaluate(() => (window as { shared?: ShareData }).shared)).toEqual({ title: STANDUP, url });
+
+  // Where neither sharing nor copying works, the address is there to copy by hand.
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "share", { configurable: true, value: undefined });
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: () => Promise.reject(new Error("no")) } });
+  });
+  await detail(page).getByRole("button", { name: "Share" }).click();
+  await expect(detail(page).locator(`input[value="${url}"]`)).toBeVisible();
+  await expectNoSidewaysScroll(page);
+});
+
+test("text boxes are big enough that an iPhone doesn't zoom in on them", async ({ page }) => {
+  const sizes = () =>
+    page.locator("input, textarea").evaluateAll((all) => all.map((el) => parseFloat(getComputedStyle(el).fontSize)));
+  await page.goto("/");
+  await expect(row(page, STANDUP)).toBeAttached();
+  await page.getByRole("button", { name: "Filters" }).click();
+  await expect(page.getByRole("dialog", { name: "Filters" })).toBeVisible();
+  const found = await sizes();
+  expect(found.length).toBeGreaterThan(1);
+  expect(Math.min(...found)).toBeGreaterThanOrEqual(16);
 });

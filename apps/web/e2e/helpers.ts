@@ -1,5 +1,5 @@
 import { createHmac, randomInt, randomUUID } from "node:crypto";
-import { test as base, expect, type BrowserContext, type Page } from "@playwright/test";
+import { test as base, expect, type BrowserContext, type BrowserContextOptions, type Page } from "@playwright/test";
 import { createDb, eq, schema, type Database } from "@event-discovery/db";
 
 export { expect };
@@ -10,7 +10,10 @@ export type Person = { id: string; name: string; signIn: (context: BrowserContex
 export const STANDUP = "Sample: Stand-up showcase";
 export const ORCHESTRA = "Sample: Symphony orchestra matinee";
 
-export const test = base.extend<{ newPerson: (name: string) => Promise<Person>; noPageErrors: void }, { db: Database }>({
+export const test = base.extend<
+  { newPerson: (name: string) => Promise<Person>; newContext: (options?: BrowserContextOptions) => Promise<BrowserContext>; noPageErrors: void },
+  { db: Database }
+>({
   db: [
     async ({}, provide) => {
       const db = createDb();
@@ -23,6 +26,21 @@ export const test = base.extend<{ newPerson: (name: string) => Promise<Person>; 
   extraHTTPHeaders: async ({}, provide) => {
     const part = () => randomInt(1, 255);
     await provide({ "x-forwarded-for": `10.${part()}.${part()}.${part()}` });
+  },
+  context: async ({ context }, provide) => {
+    await stopMap(context);
+    await provide(context);
+  },
+  /** A second phone, or another device with `options`. */
+  newContext: async ({ browser }, provide) => {
+    const contexts: BrowserContext[] = [];
+    await provide(async (options) => {
+      const context = await browser.newContext(options);
+      contexts.push(context);
+      await stopMap(context);
+      return context;
+    });
+    for (const context of contexts) await context.close();
   },
   /** Someone with an account and a session, removed with all they did when the test ends. */
   newPerson: async ({ db, baseURL }, provide) => {
@@ -49,6 +67,9 @@ export const test = base.extend<{ newPerson: (name: string) => Promise<Person>; 
     { auto: true },
   ],
 });
+
+/** Google's map can't be reached, so the site falls back to its list and no map load is ever used. */
+const stopMap = (context: BrowserContext) => context.route("https://maps.googleapis.com/**", (route) => route.abort());
 
 export function watchErrors(page: Page): string[] {
   const errors: string[] = [];

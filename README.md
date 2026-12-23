@@ -29,7 +29,7 @@ Without a Google Maps key the home page lists nearby events instead of drawing t
 | `GOOGLE_GEOCODING_API_KEY` | Google Cloud console, Geocoding API. Server only: place search and the importer use it. Set a daily quota there as the hard spending limit. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google Cloud console, OAuth client (Web). Redirect URI: `http://localhost:3000/api/auth/callback/google` |
 
-Browser tests at phone size: `pnpm --filter @event-discovery/web exec playwright install chromium` once, then `pnpm test:e2e`. They build the site, need the local seeded database, and block Google's map, so they use no quota.
+Browser tests at phone size: `pnpm --filter @event-discovery/web exec playwright install chromium webkit` once, then `pnpm test:e2e`. They build the site, need the local seeded database, and block Google's map, so they use no quota.
 
 Other commands: `pnpm test`, `pnpm typecheck`, `pnpm lint`, `pnpm build`, `pnpm worker` (lists ingestion sources), `pnpm db:generate` (after a schema change).
 

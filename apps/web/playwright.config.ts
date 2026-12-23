@@ -26,18 +26,24 @@ export default defineConfig({
   retries: 0,
   reporter: process.env.CI ? [["list"], ["github"]] : "list",
   use: {
-    ...devices["iPhone 14"],
-    browserName: "chromium",
     baseURL,
     locale: "en-US",
     timezoneId: "America/New_York",
     trace: "retain-on-failure",
-    launchOptions: {
-      executablePath: process.env.E2E_CHROMIUM_PATH || undefined,
-      // Google's map can't be reached, so the site falls back to its list and no map load is ever used.
-      args: ["--host-resolver-rules=MAP maps.googleapis.com ~NOTFOUND"],
-    },
   },
+  projects: [
+    {
+      name: "chromium",
+      use: {
+        ...devices["iPhone 14"],
+        browserName: "chromium",
+        launchOptions: { executablePath: process.env.E2E_CHROMIUM_PATH || undefined },
+      },
+    },
+    // Safari's engine, though not Safari itself: on the usual iPhone and on the smallest one.
+    { name: "webkit", use: devices["iPhone 14"] },
+    { name: "webkit-small", use: devices["iPhone SE"] },
+  ],
   webServer: {
     command: `pnpm build && pnpm start -p ${PORT}`,
     url: `${baseURL}/invite`,
@@ -48,7 +54,7 @@ export default defineConfig({
       // Enough to offer sign-in. The tests stop the browser before it reaches Google.
       GOOGLE_CLIENT_ID: "e2e",
       GOOGLE_CLIENT_SECRET: "e2e",
-      // Enough for the site to try to start a map, which `launchOptions` stops.
+      // Enough for the site to try to start a map, which e2e/helpers.ts stops.
       NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: "e2e",
       // No email or place lookups: those cost money or reach real people.
       GOOGLE_GEOCODING_API_KEY: "",
