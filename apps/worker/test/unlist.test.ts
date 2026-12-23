@@ -180,6 +180,15 @@ describe.skipIf(!process.env.DATABASE_URL)("hiding events that are no longer lis
     expect(await statusOf("Bravo")).toBe("cancelled");
   });
 
+  it("shows an event again when a listed one turns out to be the same", async () => {
+    await listThree();
+    await db.update(events).set({ status: "unlisted" }).where(sql`${events.title} = ${`Bravo ${tag}`} and ${events.venueId} in (select id from venues where name = ${hall})`);
+    // B's copy starts out at another time, so it is stored apart; the corrected time shows they are one.
+    await run(B, [show("Bravo", 22)]);
+    await run(B, [show("Bravo", 20)]);
+    expect(await statusOf("Bravo")).toBe("scheduled");
+  });
+
   it("hides the old date of a show listed again under a new id", async () => {
     const [alpha, , charlie] = await listThree();
     const moved = show("Bravo", 25, { externalId: `${hall}-Bravo-moved` });

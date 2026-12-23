@@ -97,6 +97,17 @@ export const PHILLY_JSONLD_VENUES: VenuePage[] = [
     defaultCategoryId: "arts-theatre",
     note: "Each show page has one TheaterEvent per performance (13 for The Animal Farm Project), 2026-12-19.",
   },
+  {
+    name: "Schuylkill Center",
+    url: "https://schuylkillcenter.org/events/",
+    // Twelve events a page, so four pages cover about three months.
+    extraUrls: [2, 3, 4].map((n) => `https://schuylkillcenter.org/events/list/page/${n}/`),
+    address: "8480 Hagy's Mill Rd",
+    lat: 40.0601,
+    lng: -75.2448,
+    defaultCategoryId: "family",
+    note: "Nature centre: hikes, workdays and children's programs. 36 Event objects on the first three pages, 2026-12-23.",
+  },
 ];
 
 /**

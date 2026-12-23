@@ -147,7 +147,8 @@ export function normalizeJsonLdEvent(node: Record<string, unknown>, pageUrl: str
     sourceUrl: pageUrl,
     url: url ?? pageUrl,
     title: cleanTitle(title),
-    description: excerpt(str(node.description)),
+    // The Events Calendar plugin leaves a written-out "\n" at the end.
+    description: excerpt(str(node.description)?.replace(/\\n/g, " ")),
     categoryId:
       venue.categoryId && isCategoryId(venue.categoryId)
         ? venue.categoryId
@@ -202,8 +203,10 @@ function offersOf(value: unknown, zeroUnknown = false): Pick<NormalizedEvent, "p
   let currency: string | undefined;
   for (const o of list) {
     for (const key of ["price", "lowPrice", "highPrice"]) {
-      const n = Number(String(o[key] ?? "").replace(/[^0-9.]/g, ""));
-      if (o[key] != null && String(o[key]).trim() !== "" && Number.isFinite(n) && !(zeroUnknown && n === 0)) prices.push(n);
+      // One price, or a range written as text: "20 – 25".
+      for (const m of String(o[key] ?? "").replace(/,(?=\d{3})/g, "").match(/\d+(?:\.\d+)?/g) ?? []) {
+        if (!(zeroUnknown && Number(m) === 0)) prices.push(Number(m));
+      }
     }
     const c = str(o.priceCurrency);
     if (!currency && c && /^[A-Za-z]{3}$/.test(c)) currency = c.toUpperCase();

@@ -30,6 +30,11 @@ describe("titles", () => {
     expect(titleSimilarity("Khruangbin", "Khruangbin: A LA SALA Tour 2027")).toBe(1);
     expect(titleSimilarity("Philadelphia Flyers vs. Boston Bruins", "Flyers vs Bruins")).toBe(1);
     expect(titleSimilarity("Low Cut Connie", "Indie rock triple bill")).toBe(0);
+    expect(titleSimilarity("T-Pain", "TPain w/ support")).toBe(1);
+    expect(titleSimilarity("An Evening with Augustana", "Augustana with special guest Formas Quartet")).toBe(1);
+  });
+  it("tells apart shows that only share their wording", () => {
+    expect(titleSimilarity("Special Event: Tommy Armstrong", "Special Event: Tommy Brennan")).toBeLessThan(0.6);
   });
   it("normalises accents, case and punctuation", () => {
     expect(normalizeTitle("Café Français: Live!")).toBe("cafe francais");

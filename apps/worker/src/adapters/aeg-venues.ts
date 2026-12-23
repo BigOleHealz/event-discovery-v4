@@ -1,6 +1,6 @@
 import type { NormalizedEvent } from "@event-discovery/db/types";
 import { cleanTitle, cleanUrl, excerpt, htmlToText } from "../lib/text";
-import { parseLocalIso } from "../lib/time";
+import { parseLocalIso, parseUsDateTime } from "../lib/time";
 import { categoryAtVenue } from "../pipeline/categorize";
 import type { AegVenue } from "../sources/philly-aeg";
 import type { SourceAdapter } from "./types";
@@ -20,9 +20,13 @@ export function aegVenuesAdapter(sourceId: string, defaults: AegVenue[]): Source
       const venues = (cfg.venues?.length ? cfg.venues : defaults).filter((v) => v.enabled !== false);
       let failures = 0;
       for (const venue of venues) {
-        let feed: AegFeed;
+        let events: (NormalizedEvent | null)[];
         try {
-          feed = await ctx.http.json<AegFeed>(venue.feedUrl, { signal: ctx.signal, respectRobots: true });
+          const opts = { signal: ctx.signal, respectRobots: true };
+          events =
+            venue.format === "html"
+              ? eventsFromAegHtml(sourceId, await ctx.http.text(venue.feedUrl, opts), venue)
+              : ((await ctx.http.json<AegFeed>(venue.feedUrl, opts)).events ?? []).map((raw) => normalizeAegEvent(sourceId, raw, venue));
         } catch (err) {
           failures++;
           ctx.reportUnread(venue.feedUrl);
@@ -31,8 +35,7 @@ export function aegVenuesAdapter(sourceId: string, defaults: AegVenue[]): Source
           continue;
         }
         let count = 0;
-        for (const raw of feed.events ?? []) {
-          const e = normalizeAegEvent(sourceId, raw, venue);
+        for (const e of events) {
           if (!e || e.startsAt > ctx.until) continue;
           count++;
           yield e;
@@ -83,6 +86,41 @@ export function normalizeAegEvent(sourceId: string, e: AegEvent, venue: AegVenue
     status: status.includes("cancel") ? "cancelled" : status.includes("postpone") ? "postponed" : "scheduled",
   };
 }
+
+/** The list page of an AEG site without a JSON file. Exported for tests. */
+export function eventsFromAegHtml(sourceId: string, html: string, venue: AegVenue): NormalizedEvent[] {
+  const out: NormalizedEvent[] = [];
+  for (const entry of html.split(/<div class="entry\b/).slice(1)) {
+    const text = (re: RegExp) => htmlToText(re.exec(entry)?.[1] ?? "");
+    const id = /\/events\/detail\/(\d+)/.exec(entry)?.[1];
+    const title = cleanTitle(text(/<h3[^>]*>([\s\S]*?)<\/h3>/));
+    // "Thu, Jan 14, 2027" and "Show 8:00 PM"
+    const date = /([A-Z][a-z]{2}) (\d{1,2}), (\d{4})/.exec(text(/<span class="date">([\s\S]*?)<\/span>\s*<span class="time">/));
+    const time = /Show\s*(\d{1,2}:\d{2} [AP]M)/i.exec(text(/<span class="time">([\s\S]*?)<\/div>/))?.[1];
+    const month = date ? MONTHS.indexOf(date[1]!) + 1 : 0;
+    const startsAt = month && time ? parseUsDateTime(`${month}/${date![2]}/${date![3]}`, time) : null;
+    if (!id || !title || !startsAt) continue;
+    const [presentedBy, tour] = [...entry.matchAll(/<h5[^>]*>([\s\S]*?)<\/h5>/g)].map((m) => htmlToText(m[1]!));
+    const supporting = text(/<h4[^>]*>([\s\S]*?)<\/h4>/);
+    const button = text(/(<a [^>]*btn-tickets[\s\S]*?<\/a>)/).toLowerCase();
+    out.push({
+      sourceId,
+      externalId: id,
+      sourceUrl: venue.feedUrl,
+      url: `${venue.siteUrl}/events/detail/${id}`,
+      title,
+      description: excerpt([presentedBy, tour, supporting].filter(Boolean).join(". ")),
+      categoryId: categoryAtVenue(venue, title, tour),
+      startsAt,
+      venue: { name: venue.name, address: venue.address, city: venue.city ?? "Philadelphia", region: "PA", lat: venue.lat, lng: venue.lng },
+      imageUrl: cleanUrl(/<img src="([^"]+)"/.exec(entry)?.[1]),
+      status: button.includes("cancel") ? "cancelled" : button.includes("postpone") ? "postponed" : "scheduled",
+    });
+  }
+  return out;
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /** "$25.00" → 25. AEG writes "$0" when the price isn't published, so zero means unknown. */
 function price(value: string | null | undefined): number | undefined {
