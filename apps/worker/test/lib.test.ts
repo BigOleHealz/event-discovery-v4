@@ -50,6 +50,9 @@ describe("titles", () => {
     expect(cleanUrl("javascript:alert(1)")).toBeUndefined();
     expect(cleanUrl("/a/b", "https://x.org/c")).toBe("https://x.org/a/b");
     expect(cleanUrl("https://x.org/a\\b.jpg")).toBe("https://x.org/a/b.jpg");
+    // As the city calendars give them, with the ampersands still escaped.
+    expect(cleanUrl("https://www.google.com/url?q=https://x.org/a?b%3D1&amp;sa=D&amp;usg=z")).toBe("https://x.org/a?b=1");
+    expect(cleanUrl("https://www.google.com/url?q=javascript:alert(1)")).toMatch(/^https:/);
   });
 });
 
