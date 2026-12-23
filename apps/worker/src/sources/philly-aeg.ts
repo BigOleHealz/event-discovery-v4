@@ -5,9 +5,12 @@ export type AegVenue = {
   name: string;
   /** The venue site's own calendar data (find it in the browser's network tab: `json/events/<id>/events.json`). */
   feedUrl: string;
+  /** "html" when `feedUrl` is the venue's own event list page, for AEG sites that publish no JSON file. */
+  format?: "json" | "html";
   /** Venue site; event links point at its detail pages. */
   siteUrl: string;
   address: string;
+  city?: string;
   lat: number;
   lng: number;
   categoryId?: CategoryId;
@@ -40,5 +43,18 @@ export const PHILLY_AEG_VENUES: AegVenue[] = [
     defaultCategoryId: "music",
     ruleCategories: MUSIC_VENUE_RULES,
     note: "19 events in the feed on 2026-12-19.",
+  },
+  {
+    name: "Keswick Theatre",
+    feedUrl: "https://www.keswicktheatre.com/events/all",
+    format: "html",
+    siteUrl: "https://www.keswicktheatre.com",
+    address: "291 N Keswick Ave",
+    city: "Glenside",
+    lat: 40.1064,
+    lng: -75.1476,
+    defaultCategoryId: "music",
+    ruleCategories: [...MUSIC_VENUE_RULES, "film"],
+    note: "An older AEG site: no JSON file, but the list page is plain HTML with 45 shows, 2026-12-23. In Glenside, inside the service area.",
   },
 ];

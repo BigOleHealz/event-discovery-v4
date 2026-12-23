@@ -7,6 +7,7 @@ import { aegVenuesAdapter } from "./aeg-venues";
 import { cityWinery } from "./city-winery";
 import { freeLibrary } from "./free-library";
 import { jsonLdVenuesAdapter, jsonldVenues } from "./jsonld-venues";
+import { pennMuseum } from "./penn-museum";
 import { philaCalendars } from "./phila-calendars";
 import { renderedVenuesAdapter } from "./rendered-venues";
 import { ticketmaster } from "./ticketmaster";
@@ -39,5 +40,6 @@ export const ADAPTERS: Record<string, SourceAdapter> = Object.fromEntries(
     renderedVenuesAdapter("ensemble-arts", ENSEMBLE_ARTS, getRenderer),
     renderedVenuesAdapter("rendered-venues", RENDERED_VENUES, getRenderer),
     cityWinery,
+    pennMuseum,
   ].map((a) => [a.sourceId, a]),
 );

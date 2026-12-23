@@ -1,9 +1,10 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { normalizedEventSchema } from "@event-discovery/db/types";
-import { type AegEvent, normalizeAegEvent } from "../src/adapters/aeg-venues";
+import { type AegEvent, eventsFromAegHtml, normalizeAegEvent } from "../src/adapters/aeg-venues";
 import { normalizeCityWineryEvent } from "../src/adapters/city-winery";
 import { detailLinks, normalizeJsonLdEvent } from "../src/adapters/jsonld-venues";
+import { eventsFromPennCard } from "../src/adapters/penn-museum";
 import { sameStreetAddress } from "../src/lib/address";
 import { categoryAtVenue } from "../src/pipeline/categorize";
 import { PHILLY_AEG_VENUES } from "../src/sources/philly-aeg";
@@ -125,5 +126,74 @@ describe("helpers", () => {
     expect(categoryAtVenue(venue, "Story time for kids")).toBe("music");
     expect(categoryAtVenue({ categoryId: "comedy" }, "Dance party")).toBe("comedy");
     expect(categoryAtVenue({}, "Story time for kids")).toBe("family");
+  });
+});
+
+describe("AEG list pages without a feed", () => {
+  const keswick = PHILLY_AEG_VENUES.find((v) => v.name === "Keswick Theatre")!;
+  const events = eventsFromAegHtml("axs-venues", fixture("keswick.html"), keswick);
+
+  it("reads each show's title, local time, tour name and own page", () => {
+    expect(events.map((e) => [e.title, e.startsAt.toISOString()])).toEqual([
+      ["Bubba Bash 2027", "2027-01-10T01:00:00.000Z"],
+      ["Bored Teachers", "2027-01-22T00:30:00.000Z"],
+      ["Amber Autry", "2027-02-27T00:00:00.000Z"],
+      ["Amber Autry", "2027-02-27T02:30:00.000Z"],
+    ]);
+    for (const e of events) expect(normalizedEventSchema.safeParse(e).success).toBe(true);
+    expect(events[1]).toMatchObject({
+      externalId: "1626466",
+      url: "https://www.keswicktheatre.com/events/detail/1626466",
+      description: "“Is It Friday Yet?!” Comedy Tour",
+      categoryId: "comedy",
+      venue: { name: "Keswick Theatre", city: "Glenside" },
+      status: "scheduled",
+    });
+  });
+
+  it("gives two shows on one night their own ids", () => {
+    expect(new Set(events.map((e) => e.externalId)).size).toBe(4);
+  });
+});
+
+describe("Penn Museum calendar", () => {
+  const cards = fixture("penn-museum.html").split(/<div class="card\b/).slice(1);
+  const read = (now: string) => cards.flatMap((c) => eventsFromPennCard(c, new Date(now)));
+  const events = read("2026-12-23T12:00:00Z");
+
+  it("reads exact dates, and skips vague dates, virtual events and restricted ones", () => {
+    expect(events.map((e) => [e.title, e.startsAt.toISOString()])).toEqual([
+      ["Kwanzaa Celebration", "2026-12-27T16:00:00.000Z"],
+      ["Winter Break", "2026-12-29T15:00:00.000Z"],
+      ["Winter Break", "2026-12-30T15:00:00.000Z"],
+      ["Mind and Mood Recharge", "2027-01-06T22:00:00.000Z"],
+      ["Junior Egyptologists", "2027-01-09T15:30:00.000Z"],
+      ["Junior Egyptologists", "2027-01-09T19:00:00.000Z"],
+    ]);
+    for (const e of events) expect(normalizedEventSchema.safeParse(e).success).toBe(true);
+  });
+
+  it("marks free days, families and end times", () => {
+    expect(events[0]).toMatchObject({ categoryId: "family", priceMin: 0, url: "https://www.penn.museum/calendar/1765/kwanzaa-celebration" });
+    expect(events[0]!.endsAt?.toISOString()).toBe("2026-12-27T21:00:00.000Z");
+    expect(events[1]).toMatchObject({ description: "Included with museum admission" });
+    expect(events[1]!.priceMin).toBeUndefined();
+    expect(events[4]!.endsAt).toBeUndefined();
+  });
+
+  it("keeps the year right after New Year, and drops a date whose weekday doesn't fit", () => {
+    expect(read("2027-01-02T12:00:00Z").find((e) => e.title === "Mind and Mood Recharge")?.startsAt.getUTCFullYear()).toBe(2027);
+    expect(read("2028-05-01T12:00:00Z").filter((e) => e.title === "Mind and Mood Recharge")).toEqual([]);
+  });
+});
+
+describe("Schuylkill Center", () => {
+  it("reads price ranges and drops a written-out line break", () => {
+    const venue = PHILLY_JSONLD_VENUES.find((v) => v.name === "Schuylkill Center")!;
+    const event = (price: string) =>
+      normalizeJsonLdEvent({ "@type": "Event", name: "Sprouts", description: "&lt;p&gt;Nature play.&lt;/p&gt;\\n", startDate: "2027-01-05T09:30:00-05:00", offers: { price } }, venue.url, venue);
+    expect(event("20 – 25")).toMatchObject({ priceMin: 20, priceMax: 25, categoryId: "family", description: "Nature play." });
+    expect(event("$1,250.50")).toMatchObject({ priceMin: 1250.5, priceMax: 1250.5 });
+    expect(event("0")).toMatchObject({ priceMin: 0, priceMax: 0 });
   });
 });

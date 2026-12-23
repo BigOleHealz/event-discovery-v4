@@ -13,6 +13,7 @@ export const SEED_SOURCES = [
   { id: "axs-venues", name: "AEG Presents venue calendars (AXS)", kind: "api", enabled: true },
   { id: "ensemble-arts", name: "Ensemble Arts Philly", kind: "stagehand", baseUrl: "https://www.ensembleartsphilly.org/tickets-and-events", enabled: true },
   { id: "city-winery", name: "City Winery Philadelphia", kind: "api", baseUrl: "https://citywinery.com/pages/events/philadelphia", enabled: true },
+  { id: "penn-museum", name: "Penn Museum", kind: "html", baseUrl: "https://www.penn.museum/calendar", enabled: true },
   { id: "rendered-venues", name: "Venue pages read by Claude after rendering", kind: "stagehand", enabled: true },
   { id: "wkdu-philly-haps", name: "WKDU Philly Haps", kind: "html", baseUrl: "https://wkdu.org/phillyhaps", enabled: false },
   { id: "visit-philly-weekly", name: "Visit Philly This Week & Weekend", kind: "html", baseUrl: "https://www.visitphilly.com/uwishunu/things-to-do-in-philadelphia-this-week-weekend/", enabled: false },
