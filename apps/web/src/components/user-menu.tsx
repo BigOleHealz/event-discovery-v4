@@ -1,8 +1,10 @@
 "use client";
 
 import { authClient } from "@/lib/auth-client";
+import { useSignIn } from "./use-sign-in";
 
 export function SignInButton({ enabled }: { enabled: boolean }) {
+  const { signIn, error } = useSignIn();
   if (!enabled) {
     return (
       <span className="text-xs text-neutral-500 dark:text-neutral-400" title="Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env">
@@ -11,13 +13,20 @@ export function SignInButton({ enabled }: { enabled: boolean }) {
     );
   }
   return (
-    <button
-      type="button"
-      className="rounded bg-neutral-900 px-3 py-1.5 text-sm text-white hover:bg-neutral-700"
-      onClick={() => authClient.signIn.social({ provider: "google", callbackURL: window.location.pathname })}
-    >
-      Sign in with Google
-    </button>
+    <div className="flex items-center gap-3">
+      {error && (
+        <p role="alert" className="max-w-xs text-xs text-red-600 dark:text-red-400">
+          {error}
+        </p>
+      )}
+      <button
+        type="button"
+        className="rounded bg-neutral-900 px-3 py-1.5 text-sm text-white hover:bg-neutral-700"
+        onClick={() => signIn(window.location.pathname)}
+      >
+        Sign in with Google
+      </button>
+    </div>
   );
 }
 
