@@ -280,19 +280,6 @@ export const invites = pgTable(
   (t) => [index("invites_inviter_idx").on(t.inviterId), index("invites_event_idx").on(t.eventId)],
 );
 
-/**
- * When each invite email of the last day was sent, and nothing about whose it was. Deleting an account
- * removes its invites, so the site's daily limit is counted from here instead.
- */
-export const inviteEmailSends = pgTable(
-  "invite_email_sends",
-  {
-    id: uuid("id").primaryKey().defaultRandom(),
-    sentAt: timestamp("sent_at", { withTimezone: true }).notNull().defaultNow(),
-  },
-  (t) => [index("invite_email_sends_sent_at_idx").on(t.sentAt)],
-);
-
 export const rsvpStatus = pgEnum("rsvp_status", ["going", "interested"]);
 
 /**
