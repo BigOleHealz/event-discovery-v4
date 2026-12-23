@@ -49,6 +49,14 @@ export async function deleteInvite(id: string) {
   await getDb().delete(invites).where(eq(invites.id, id));
 }
 
+/** Removes an address from the invites friends emailed to it. The invites stay, so friends' counts don't change. */
+export async function forgetInvitedAddress(email: string) {
+  await getDb()
+    .update(invites)
+    .set({ recipient: null })
+    .where(eq(sql`lower(${invites.recipient})`, email.toLowerCase()));
+}
+
 /**
  * A link that is ready to share but not yet counted as sent. Returns the person's
  * unused link for the same event when they have one, so opening the invite screen

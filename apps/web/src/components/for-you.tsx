@@ -2,14 +2,19 @@
 
 import { CATEGORIES, categoryColor, categoryName } from "@event-discovery/db/categories";
 import type { MapEvent, RecommendedEvent } from "@event-discovery/db/types";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { buildRecommendationQuery, DATE_PRESETS, formatMiles, type Filters, type Point } from "@/lib/filters";
 import { ArtistPicker } from "./artist-picker";
 import { CategoryChip } from "./chip";
 import { formatPrice, formatWhen } from "./event-format";
+import { useOnline } from "./use-online";
+import { useSignIn } from "./use-sign-in";
 
 type Signals = { picked: string[]; rsvps: { categoryId: string; going: number; interested: number }[]; artists: string[] };
 type Recs = { hasInterests: boolean; filterMatchesInterests: boolean; events: RecommendedEvent[] };
+
+/** Opens the site on this tab, for coming back from sign-in. */
+export const FOR_YOU_URL = "/?tab=for-you";
 
 /** Matches `RECOMMEND_DEFAULT_DAYS` on the server. */
 const DEFAULT_WINDOW_LABEL = "next 30 days";
@@ -17,7 +22,7 @@ const DEFAULT_WINDOW_LABEL = "next 30 days";
 type State =
   | { kind: "loading" }
   | { kind: "signed-out" }
-  | { kind: "error"; message: string }
+  | { kind: "error" }
   | { kind: "ready"; signals: Signals; recs: Recs };
 
 /**
@@ -48,6 +53,8 @@ export function ForYou({
   const [reload, setReload] = useState(0);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [pickError, setPickError] = useState<string | null>(null);
+  const { signIn, error: signInError } = useSignIn();
   const [artistError, setArtistError] = useState<string | null>(null);
 
   // Everything the picks depend on. The date window is resolved against "now" inside the effect.
@@ -69,11 +76,11 @@ export function ForYou({
     ])
       .then(async ([si, re]) => {
         if (si.status === 401 || re.status === 401) return setState({ kind: "signed-out" });
-        if (!si.ok || !re.ok) throw new Error(`Couldn't load picks (${si.ok ? re.status : si.status})`);
+        if (!si.ok || !re.ok) throw new Error("picks failed");
         setState({ kind: "ready", signals: (await si.json()) as Signals, recs: (await re.json()) as Recs });
       })
-      .catch((e: unknown) => {
-        if (!ctrl.signal.aborted) setState({ kind: "error", message: e instanceof Error ? e.message : String(e) });
+      .catch(() => {
+        if (!ctrl.signal.aborted) setState({ kind: "error" });
       });
     return () => ctrl.abort();
     // `key` encodes every input; the objects themselves change identity too often to list.
@@ -85,33 +92,64 @@ export function ForYou({
     onEvents(picks ?? []);
   }, [picks, onEvents]);
 
+  const retry = useCallback(() => {
+    setState({ kind: "loading" });
+    setReload((r) => r + 1);
+  }, []);
+  useOnline(state.kind === "error" ? retry : null);
+
   if (state.kind === "loading") return <p className="px-4 py-3 text-xs text-neutral-600 dark:text-neutral-400">Loading…</p>;
   if (state.kind === "signed-out") {
     return (
-      <p className="p-4 text-sm text-neutral-700 dark:text-neutral-300" data-testid="for-you-signed-out">
-        Sign in with Google to get events picked for you. Choose a few things you like, and every event you mark
-        &ldquo;going&rdquo; sharpens the picks.
-      </p>
+      <div className="p-4 text-sm text-neutral-700 dark:text-neutral-300" data-testid="for-you-signed-out">
+        <p>
+          Sign in to get events picked for you. Choose a few things you like, and every event you mark
+          &ldquo;going&rdquo; sharpens the picks.
+        </p>
+        <button
+          type="button"
+          onClick={() => signIn(FOR_YOU_URL)}
+          className="mt-3 min-h-12 w-full rounded-xl bg-neutral-900 px-4 text-base font-semibold text-white md:min-h-9 md:w-auto md:rounded md:text-sm md:font-normal dark:bg-neutral-100 dark:text-neutral-900"
+        >
+          Sign in with Google
+        </button>
+        {signInError && (
+          <p role="alert" className="mt-2 text-red-600 dark:text-red-400">
+            {signInError}
+          </p>
+        )}
+      </div>
     );
   }
-  if (state.kind === "error") return <p className="px-4 py-3 text-sm text-red-600 dark:text-red-400">{state.message}</p>;
+  if (state.kind === "error") {
+    return (
+      <div className="px-4 py-3 text-sm">
+        <p role="alert" className="text-red-600 dark:text-red-400">
+          Couldn&apos;t load your picks. Check your connection and try again.
+        </p>
+        <button type="button" onClick={retry} className="mt-2 min-h-11 rounded-full border px-4 font-medium md:min-h-8 md:text-xs">
+          Try again
+        </button>
+      </div>
+    );
+  }
 
   const { signals, recs } = state;
 
   async function savePicked(next: string[]) {
     setSaving(true);
+    setPickError(null);
     // Optimistic, so the chips respond at once; the reload brings the server's view back.
     setState((s) => (s.kind === "ready" ? { ...s, signals: { ...s.signals, picked: next } } : s));
-    try {
-      await fetch("/api/me/interests", {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ categoryIds: next }),
-      });
-    } finally {
-      setSaving(false);
-      setReload((r) => r + 1);
-    }
+    const res = await fetch("/api/me/interests", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ categoryIds: next }),
+    }).catch(() => null);
+    setSaving(false);
+    if (res?.ok) return setReload((r) => r + 1);
+    setState((s) => (s.kind === "ready" ? { ...s, signals: { ...s.signals, picked: signals.picked } } : s));
+    setPickError("Couldn't save that. Check your connection and try again.");
   }
 
   async function saveArtist(name: string, on: boolean) {
@@ -123,18 +161,15 @@ export function ForYou({
       const others = s.signals.artists.filter((a) => a.toLowerCase() !== name.toLowerCase());
       return { ...s, signals: { ...s.signals, artists: on ? [...others, name] : others } };
     });
-    try {
-      const res = await fetch("/api/me/artists", {
-        method: on ? "POST" : "DELETE",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ name }),
-      });
-      if (!res.ok) setArtistError(((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? "Couldn't save that. Try again.");
-    } catch {
-      setArtistError("Couldn't save that. Check your connection and try again.");
-    } finally {
-      setReload((r) => r + 1);
-    }
+    const res = await fetch("/api/me/artists", {
+      method: on ? "POST" : "DELETE",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name }),
+    }).catch(() => null);
+    if (res?.ok) return setReload((r) => r + 1);
+    setState((s) => (s.kind === "ready" ? { ...s, signals: { ...s.signals, artists: signals.artists } } : s));
+    const refused = res && ((await res.json().catch(() => null)) as { error?: string } | null)?.error;
+    setArtistError(refused || "Couldn't save that. Check your connection and try again.");
   }
 
   const showPicker = editing || !recs.hasInterests;
@@ -178,6 +213,11 @@ export function ForYou({
                 );
               })}
             </div>
+            {pickError && (
+              <p role="alert" className="mt-2 text-xs text-red-600 dark:text-red-400">
+                {pickError}
+              </p>
+            )}
           </>
         ) : (
           <>

@@ -13,9 +13,13 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const DESCRIPTION = "Find concerts, shows, markets and more around Philadelphia, on a map.";
+
 export const metadata: Metadata = {
   title: SITE_TITLE,
-  description: "Find events near you on a map",
+  description: DESCRIPTION,
+  // What a shared link shows in a message. Event pages set their own.
+  openGraph: { title: SITE_TITLE, description: DESCRIPTION, siteName: SITE_TITLE, type: "website" },
 };
 
 // `cover` lets the map reach the screen edges; `env(safe-area-inset-*)` keeps controls clear of them.

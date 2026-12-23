@@ -55,7 +55,7 @@ const xml = new XMLParser({ ignoreAttributes: false, processEntities: true, pars
  * The branch is only in the title, after the last " - ".
  */
 export function parseFreeLibraryRss(text: string): NormalizedEvent[] {
-  const doc = xml.parse(text) as { rss?: { channel?: { item?: RssItem | RssItem[] } } };
+  const doc = xml.parse(restoreEntities(text)) as { rss?: { channel?: { item?: RssItem | RssItem[] } } };
   const raw = doc.rss?.channel?.item;
   const items = Array.isArray(raw) ? raw : raw ? [raw] : [];
   const out: NormalizedEvent[] = [];
@@ -90,6 +90,11 @@ export function parseFreeLibraryRss(text: string): NormalizedEvent[] {
     });
   }
   return out;
+}
+
+/** The library's feed loses the "&" of some entities, as in "Go#39;s". */
+function restoreEntities(text: string) {
+  return text.replace(/(?<=\p{L})#(\d{2,4});/gu, "&#$1;");
 }
 
 /** Descriptions end with "<date> <time> - <branch>"; drop that repeat. */

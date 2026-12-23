@@ -126,7 +126,12 @@ export function EventDetail({
         <div className="sticky bottom-0 mt-auto border-t bg-white px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:static md:mt-0 md:border-0 md:pt-0 dark:bg-neutral-900">
           {rsvp.error && (
             <p role="alert" className="mb-2 text-red-600 dark:text-red-400">
-              {rsvp.error}
+              {rsvp.error}{" "}
+              {rsvp.retry && (
+                <button type="button" onClick={rsvp.retry} className="min-h-11 px-1 underline md:min-h-0">
+                  Try again
+                </button>
+              )}
             </p>
           )}
           <div className="flex gap-3 md:gap-2">

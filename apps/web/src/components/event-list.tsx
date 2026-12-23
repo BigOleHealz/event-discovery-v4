@@ -13,6 +13,7 @@ export function EventList({
   total,
   loading,
   error,
+  onRetry,
   selectedId,
   onSelect,
   empty = "No events match. Try widening the filters or moving the map.",
@@ -22,6 +23,8 @@ export function EventList({
   total: number;
   loading: boolean;
   error: string | null;
+  /** Runs a failed search again. */
+  onRetry?: () => void;
   selectedId: string | null;
   onSelect: (e: EventSummary) => void;
   /** Shown when nothing matches. */
@@ -56,8 +59,15 @@ export function EventList({
         className={`px-4 py-2 text-xs text-neutral-600 dark:text-neutral-400 ${error ? "" : "max-md:hidden"}`}
         aria-live="polite"
       >
-        {error ? <span className="text-red-600 dark:text-red-400">{error}</span> : loading ? "Loading…" : formatCount(total)}
+        {error ? (
+          <span className="text-sm text-red-600 dark:text-red-400">{error}</span>
+        ) : loading ? "Loading…" : formatCount(total)}
       </p>
+      {error && onRetry && (
+        <button type="button" onClick={onRetry} className="mx-4 min-h-11 rounded-full border px-4 text-sm font-medium md:min-h-8 md:text-xs">
+          Try again
+        </button>
+      )}
       {!loading && !error && events.length === 0 && (
         <div className="px-4 py-4 text-sm md:pt-0 text-neutral-600 dark:text-neutral-400">{empty}</div>
       )}
