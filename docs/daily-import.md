@@ -1,7 +1,8 @@
 # The daily event import
 
 `.github/workflows/import.yml` runs `pnpm worker` every day at 09:17 UTC (4:17 AM in Philadelphia in winter, 5:17 AM
-in summer) and writes to the live database. GitHub sometimes starts scheduled runs late.
+in summer) and writes to the live database. GitHub sometimes starts scheduled runs late
+or not at all, so a backup starts at 11:43 UTC. It does nothing if a scheduled import already worked that day.
 
 ## Secrets
 
