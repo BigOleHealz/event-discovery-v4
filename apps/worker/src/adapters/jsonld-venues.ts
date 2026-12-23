@@ -171,8 +171,15 @@ export function normalizeJsonLdEvent(node: Record<string, unknown>, pageUrl: str
     },
     imageUrl: cleanUrl(str(node.image, "url") ?? str(node.image), pageUrl),
     ...offers,
+    performers: performersOf(node.performer ?? node.performers),
     status: status.includes("cancel") ? "cancelled" : status.includes("postpone") ? "postponed" : "scheduled",
   };
+}
+
+/** Names of the performers. Some sites write only the type, as the text "Organization"; that is dropped later. */
+function performersOf(value: unknown): string[] | undefined {
+  const names = (Array.isArray(value) ? value : [value]).flatMap((v) => str(v) ?? []);
+  return names.length ? names : undefined;
 }
 
 type Place = { name?: string; address?: string; city?: string; region?: string; postalCode?: string; lat?: number; lng?: number };

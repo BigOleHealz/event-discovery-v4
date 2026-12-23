@@ -4,7 +4,8 @@ import { KM_PER_MILE, type MapEvent, type RecommendedEvent } from "./types";
 /**
  * "For you" ranking. Plain weighted scoring, no ML: an event scores on how well
  * its category matches the user's interests, how close it is and how soon it
- * starts. Events in categories with no interest signal are left out entirely.
+ * starts. Events by an artist the user likes come before all others. Events in
+ * categories with no interest signal are left out unless such an artist plays.
  *
  * Pure so it can be unit-tested; `recommendEvents` in queries.ts feeds it.
  */
@@ -15,6 +16,8 @@ export type InterestSignals = {
   picked: readonly string[];
   /** Past RSVPs per category. Upcoming and past both count. */
   rsvps: readonly { categoryId: string; going: number; interested: number }[];
+  /** Names of the artists the user likes, oldest first. */
+  artists: readonly string[];
 };
 
 export const RECOMMEND_WEIGHTS = {
@@ -52,17 +55,21 @@ export function categoryAffinity(signals: InterestSignals): Map<string, number> 
 }
 
 export function hasInterests(signals: InterestSignals): boolean {
-  return signals.picked.length > 0 || signals.rsvps.some((r) => r.going + r.interested > 0);
+  return signals.picked.length > 0 || signals.artists.length > 0 || signals.rsvps.some((r) => r.going + r.interested > 0);
 }
 
-export type Candidate = MapEvent & { distanceKm: number };
+export type Candidate = MapEvent & {
+  distanceKm: number;
+  /** Who of the user's artists plays, as the user wrote the names. */
+  likedArtists: readonly string[];
+};
 
 export function scoreEvent(
   e: Candidate,
   affinity: ReadonlyMap<string, number>,
   now: Date,
 ): { score: number; interest: number } {
-  const interest = affinity.get(e.categoryId) ?? 0;
+  const interest = e.likedArtists.length ? 1 : (affinity.get(e.categoryId) ?? 0);
   const distance = 1 / (1 + e.distanceKm / DISTANCE_HALF_KM);
   // Events already running count as starting now.
   const days = Math.max(0, (new Date(e.startsAt).getTime() - now.getTime()) / 86_400_000);
@@ -76,7 +83,8 @@ export function reasonsFor(e: Candidate, signals: InterestSignals): string[] {
   const reasons: string[] = [];
   const name = categoryName(e.categoryId);
   const r = signals.rsvps.find((x) => x.categoryId === e.categoryId);
-  if (r && r.going > 0) reasons.push(`You RSVPed to ${r.going} ${name.toLowerCase()} ${r.going === 1 ? "event" : "events"}`);
+  if (e.likedArtists.length) reasons.push(`You like ${listNames(e.likedArtists)}`);
+  else if (r && r.going > 0) reasons.push(`You RSVPed to ${r.going} ${name.toLowerCase()} ${r.going === 1 ? "event" : "events"}`);
   else if (signals.picked.includes(e.categoryId)) reasons.push(`You like ${name.toLowerCase()}`);
   else if (r && r.interested > 0) reasons.push(`You were interested in ${name.toLowerCase()}`);
   const miles = e.distanceKm / KM_PER_MILE;
@@ -84,10 +92,16 @@ export function reasonsFor(e: Candidate, signals: InterestSignals): string[] {
   return reasons;
 }
 
+/** "A", "A and B", "A, B and C". */
+function listNames(names: readonly string[]): string {
+  return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+}
+
 /**
- * Ranks candidates for one user: drops categories with no interest, scores the
- * rest, then keeps at most `MAX_PER_VENUE` per venue and one per repeated title
- * so a residency or nightly show doesn't take every slot.
+ * Ranks candidates for one user: puts liked artists first, drops categories with
+ * no interest, scores the rest, then keeps at most `MAX_PER_VENUE` per venue and
+ * one per repeated title so a residency or nightly show doesn't take every slot.
+ * Liked artists are all kept, however many play at one venue.
  */
 export function rankRecommendations(
   candidates: readonly Candidate[],
@@ -96,21 +110,22 @@ export function rankRecommendations(
 ): RecommendedEvent[] {
   const affinity = categoryAffinity(signals);
   const scored = candidates
-    .map((e) => ({ e, ...scoreEvent(e, affinity, now) }))
+    .map((e) => ({ e, liked: e.likedArtists.length > 0, ...scoreEvent(e, affinity, now) }))
     .filter((s) => s.interest > 0)
-    .sort((a, b) => b.score - a.score || a.e.startsAt.localeCompare(b.e.startsAt));
+    .sort((a, b) => Number(b.liked) - Number(a.liked) || b.score - a.score || a.e.startsAt.localeCompare(b.e.startsAt));
 
   const perVenue = new Map<string, number>();
   const titles = new Set<string>();
   const out: RecommendedEvent[] = [];
-  for (const { e, score } of scored) {
+  for (const { e, liked, score } of scored) {
     if (out.length >= limit) break;
     const venueKey = e.venueName ?? `${e.lat.toFixed(4)},${e.lng.toFixed(4)}`;
     const titleKey = `${venueKey}|${e.title.trim().toLowerCase()}`;
-    if (titles.has(titleKey) || (perVenue.get(venueKey) ?? 0) >= MAX_PER_VENUE) continue;
+    if (titles.has(titleKey) || (!liked && (perVenue.get(venueKey) ?? 0) >= MAX_PER_VENUE)) continue;
     titles.add(titleKey);
     perVenue.set(venueKey, (perVenue.get(venueKey) ?? 0) + 1);
-    out.push({ ...e, score: Math.round(score * 1000) / 1000, reasons: reasonsFor(e, signals) });
+    const { likedArtists: _, ...event } = e;
+    out.push({ ...event, score: Math.round(score * 1000) / 1000, reasons: reasonsFor(e, signals) });
   }
   return out;
 }

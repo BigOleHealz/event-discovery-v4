@@ -1,9 +1,10 @@
-import { and, asc, eq, inArray, lte, notExists, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, lte, notExists, or, sql } from "drizzle-orm";
+import { artistKey, MAX_ARTISTS_PER_USER } from "./artists";
 import { isCategoryId } from "./categories";
 import type { Database } from "./client";
 import { matchKeywords } from "./keywords";
-import { categoryAffinity, rankRecommendations, type Candidate, type InterestSignals } from "./recommend";
-import { events, rsvps, userCategoryPrefs, venues } from "./schema";
+import { categoryAffinity, hasInterests, rankRecommendations, type Candidate, type InterestSignals } from "./recommend";
+import { eventArtists, events, rsvps, userArtists, userCategoryPrefs, venues } from "./schema";
 import {
   DEFAULT_TIME_ZONE,
   hoursForTimeOfDay,
@@ -14,6 +15,7 @@ import {
   type MapEvent,
   type RecommendedEvent,
   type RsvpStatus,
+  type UpcomingArtist,
 } from "./types";
 
 /** Events inside the visible map area, soonest first, with the true number of matches. */
@@ -122,9 +124,9 @@ function toIsoDates<T extends { startsAt: Date; endsAt: Date | null }>(r: T) {
 // Interests, RSVPs and "For you"
 // ---------------------------------------------------------------------------
 
-/** Categories the user picked plus their RSVP counts per category. */
+/** Categories and artists the user picked plus their RSVP counts per category. */
 export async function getInterestSignals(db: Database, userId: string): Promise<InterestSignals> {
-  const [picked, history] = await Promise.all([
+  const [picked, history, artists] = await Promise.all([
     db
       .select({ categoryId: userCategoryPrefs.categoryId })
       .from(userCategoryPrefs)
@@ -139,8 +141,13 @@ export async function getInterestSignals(db: Database, userId: string): Promise<
       .innerJoin(events, eq(events.id, rsvps.eventId))
       .where(eq(rsvps.userId, userId))
       .groupBy(events.categoryId),
+    db
+      .select({ name: userArtists.name })
+      .from(userArtists)
+      .where(eq(userArtists.userId, userId))
+      .orderBy(asc(userArtists.createdAt), asc(userArtists.artistKey)),
   ]);
-  return { picked: picked.map((p) => p.categoryId), rsvps: history };
+  return { picked: picked.map((p) => p.categoryId), rsvps: history, artists: artists.map((a) => a.name) };
 }
 
 /** Replaces the user's picked categories. Unknown ids are ignored. */
@@ -151,6 +158,37 @@ export async function setPickedCategories(db: Database, userId: string, category
     if (ids.length) await tx.insert(userCategoryPrefs).values(ids.map((categoryId) => ({ userId, categoryId })));
   });
   return ids;
+}
+
+/** Adds an artist the user likes. Does nothing when it is there already, or when the list is full. */
+export async function addUserArtist(db: Database, userId: string, name: string): Promise<"added" | "full"> {
+  const count = await db.$count(userArtists, eq(userArtists.userId, userId));
+  if (count >= MAX_ARTISTS_PER_USER) return "full";
+  await db.insert(userArtists).values({ userId, artistKey: artistKey(name), name }).onConflictDoNothing();
+  return "added";
+}
+
+export async function removeUserArtist(db: Database, userId: string, name: string) {
+  await db.delete(userArtists).where(and(eq(userArtists.userId, userId), eq(userArtists.artistKey, artistKey(name))));
+}
+
+/** Artists with an upcoming event who have a word starting with `text` in their name; names that start with it come first. */
+export async function findUpcomingArtists(db: Database, text: string, limit = 6): Promise<UpcomingArtist[]> {
+  const key = artistKey(text);
+  if (!key) return [];
+  // Not LIKE, so that typed "%" and "_" need no escaping.
+  const starts = sql`starts_with(${eventArtists.artistKey}, ${key})`;
+  const matches = or(starts, sql`strpos(lower(${eventArtists.name}), ${` ${text.trim().toLowerCase()}`}) > 0`);
+  const next = sql<Date>`min(${events.startsAt})`.mapWith(events.startsAt);
+  const rows = await db
+    .select({ name: sql<string>`min(${eventArtists.name})`, nextStartsAt: next })
+    .from(eventArtists)
+    .innerJoin(events, eq(events.id, eventArtists.eventId))
+    .where(and(eq(events.status, "scheduled"), sql`coalesce(${events.endsAt}, ${events.startsAt}) >= now()`, matches))
+    .groupBy(eventArtists.artistKey)
+    .orderBy(sql`${starts} desc`, asc(next), asc(eventArtists.artistKey))
+    .limit(limit);
+  return rows.map((r) => ({ name: r.name, nextStartsAt: r.nextStartsAt.toISOString() }));
 }
 
 export async function getRsvp(db: Database, userId: string, eventId: string): Promise<RsvpStatus | null> {
@@ -181,9 +219,9 @@ export type RecommendSearch = {
   near: { lng: number; lat: number; radiusKm: number };
   /** Defaults to now. */
   from?: Date;
-  /** Defaults to `RECOMMEND_DEFAULT_DAYS` after `from`. */
+  /** Defaults to `RECOMMEND_DEFAULT_DAYS` after `from`, and to no limit for artists the user likes. */
   to?: Date;
-  /** Narrows the picks to these categories (still only ones the user has an interest in). */
+  /** Narrows the picks to these categories (still only ones the user has an interest in, or with an artist they like). */
   categoryIds?: string[];
   timeOfDay?: EventSearch["timeOfDay"];
   timeZone?: string;
@@ -196,38 +234,55 @@ export const RECOMMEND_DEFAULT_DAYS = 30;
 export type Recommendations = {
   /** False when the user has picked nothing and RSVPed to nothing, so there is nothing to rank on. */
   hasInterests: boolean;
-  /** False when a category filter is set but none of its categories are among the user's interests. */
+  /** False when a category filter is set, none of its categories are among the user's interests, and no artist they like plays in them. */
   filterMatchesInterests: boolean;
   events: RecommendedEvent[];
 };
 
 /**
- * Upcoming events near a point in categories the user cares about, ranked by
- * interest, distance and date. Events the user already RSVPed to are left out.
+ * Upcoming events near a point in categories the user cares about or by artists
+ * they like, ranked by interest, distance and date. Events the user already RSVPed to are left out.
  */
 export async function recommendEvents(db: Database, q: RecommendSearch): Promise<Recommendations> {
   const signals = await getInterestSignals(db, q.userId);
   let categoryIds = [...categoryAffinity(signals).keys()];
-  if (!categoryIds.length) return { hasInterests: false, filterMatchesInterests: true, events: [] };
+  const artists = new Map(signals.artists.map((name) => [artistKey(name), name]));
+  if (!hasInterests(signals)) return { hasInterests: false, filterMatchesInterests: true, events: [] };
   if (q.categoryIds?.length) {
     const wanted = new Set(q.categoryIds);
     categoryIds = categoryIds.filter((c) => wanted.has(c));
-    if (!categoryIds.length) return { hasInterests: true, filterMatchesInterests: false, events: [] };
+    if (!categoryIds.length && !artists.size) return { hasInterests: true, filterMatchesInterests: false, events: [] };
   }
 
   const from = q.from ?? new Date();
   const to = q.to ?? new Date(from.getTime() + RECOMMEND_DEFAULT_DAYS * 86_400_000);
   const here = sql`ST_SetSRID(ST_MakePoint(${q.near.lng}, ${q.near.lat}), 4326)::geography`;
+  // Each event once, with the user's artists who play at it.
+  const liked = db
+    .select({ eventId: eventArtists.eventId, keys: sql<string[]>`array_agg(distinct ${eventArtists.artistKey})`.as("keys") })
+    .from(eventArtists)
+    .where(inArray(eventArtists.artistKey, [...artists.keys()]))
+    .groupBy(eventArtists.eventId)
+    .as("liked");
   const rows = await db
-    .select({ ...mapEventColumns, distanceKm: sql<number>`ST_Distance(${events.location}::geography, ${here}) / 1000` })
+    .select({
+      ...mapEventColumns,
+      distanceKm: sql<number>`ST_Distance(${events.location}::geography, ${here}) / 1000`,
+      likedKeys: liked.keys,
+    })
     .from(events)
     .leftJoin(venues, eq(events.venueId, venues.id))
+    .leftJoin(liked, eq(liked.eventId, events.id))
     .where(
       and(
         eq(events.status, "scheduled"),
-        inArray(events.categoryId, categoryIds),
+        or(
+          and(inArray(events.categoryId, categoryIds), lte(events.startsAt, to)),
+          // A tour date is worth knowing about months ahead, so only a date the user chose limits these.
+          and(isNotNull(liked.eventId), q.to && lte(events.startsAt, q.to)),
+        ),
+        q.categoryIds?.length ? inArray(events.categoryId, q.categoryIds) : undefined,
         sql`coalesce(${events.endsAt}, ${events.startsAt}) >= ${from.toISOString()}::timestamptz`,
-        lte(events.startsAt, to),
         timeOfDayFilter(q.timeOfDay, q.timeZone) ?? undefined,
         sql`ST_DWithin(${events.location}::geography, ${here}, ${q.near.radiusKm * 1000})`,
         notExists(
@@ -242,10 +297,14 @@ export async function recommendEvents(db: Database, q: RecommendSearch): Promise
     // Rank every candidate: a lower limit would drop the latest ones however well they fit.
     .limit(MAX_SEARCH_EVENTS);
 
-  const candidates: Candidate[] = rows.map((r) => ({ ...toIsoDates(r), distanceKm: Number(r.distanceKm) }));
+  const candidates: Candidate[] = rows.map(({ likedKeys, ...r }) => ({
+    ...toIsoDates(r),
+    distanceKm: Number(r.distanceKm),
+    likedArtists: (likedKeys ?? []).map((k) => artists.get(k)!),
+  }));
   return {
     hasInterests: true,
-    filterMatchesInterests: true,
+    filterMatchesInterests: categoryIds.length > 0 || candidates.length > 0,
     events: rankRecommendations(candidates, signals, { now: from, limit: Math.min(q.limit ?? 20, 50) }),
   };
 }

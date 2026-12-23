@@ -34,6 +34,11 @@ export function formatWhen(iso: string): string {
   return `${date}, ${formatTime(startsAt)}`;
 }
 
+/** "Jan 14". */
+export function formatDay(iso: string): string {
+  return new Date(iso).toLocaleDateString("en-US", { timeZone: DEFAULT_TIME_ZONE, month: "short", day: "numeric" });
+}
+
 /** Opens the maps app on a phone and Google Maps elsewhere. A plain link, so it uses no paid API. */
 export function directionsHref(e: Pick<MapEvent, "venueName" | "venueAddress" | "lat" | "lng">): string {
   const to = e.venueAddress ? [e.venueName, e.venueAddress].filter(Boolean).join(", ") : `${e.lat},${e.lng}`;

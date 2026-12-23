@@ -84,6 +84,8 @@ export type TmEvent = {
   priceRanges?: { min?: number; max?: number; currency?: string }[];
   images?: { url: string; width?: number; ratio?: string; fallback?: boolean }[];
   _embedded?: {
+    /** Who performs, headliner first. For sports, the teams. */
+    attractions?: { name?: string }[];
     venues?: {
       name?: string;
       address?: { line1?: string };
@@ -129,6 +131,7 @@ export function normalizeTicketmasterEvent(e: TmEvent): NormalizedEvent | null {
     url: cleanUrl(e.url),
     title: cleanTitle(e.name),
     description: excerpt(e.description ?? e.info),
+    performers: e._embedded?.attractions?.flatMap((a) => a.name ?? []),
     categoryId: ticketmasterCategory(cls),
     startsAt,
     endsAt: e.dates?.end?.dateTime ? new Date(e.dates.end.dateTime) : undefined,

@@ -223,4 +223,21 @@ describe.skipIf(!process.env.DATABASE_URL)("store (database)", () => {
     const [row] = await db.select().from(schema.events).where(eq(schema.events.id, keep));
     expect(row!.startsAt).toEqual(evening(17));
   });
+
+  it("keeps each source's artists, replaces them on the next run and moves them when combining", async () => {
+    const at = new Date(start.getTime() + 20 * 86_400_000);
+    const names = async (id: string) =>
+      (await db.select({ name: schema.eventArtists.name }).from(schema.eventArtists).where(eq(schema.eventArtists.eventId, id))).map((r) => r.name).sort();
+    const venueShow = ev({ sourceId: "jsonld-venues", externalId: `${tag}-ar1`, title: `Artist ${tag} + Opener ${tag}`, startsAt: at });
+    const a = await store(venueShow);
+    expect(await names(a.event!.id)).toEqual([`Artist ${tag}`, `Opener ${tag}`]);
+
+    await store(ev({ sourceId: "ticketmaster", externalId: `${tag}-ar2`, title: `Artist ${tag}`, performers: [`Guest ${tag}`], startsAt: at }));
+    await store({ ...venueShow, title: `Artist ${tag}` });
+    expect(await names(a.event!.id)).toEqual([`Artist ${tag}`, `Artist ${tag}`, `Guest ${tag}`]);
+
+    const b = await store(ev({ sourceId: "city-winery", externalId: `${tag}-ar3`, title: `Unrelated ${tag}zz`, startsAt: new Date(at.getTime() + 5 * 3_600_000) }));
+    const keep = await mergeEvents(db, a.event!.id, b.event!.id);
+    expect(await names(keep)).toEqual([`Artist ${tag}`, `Artist ${tag}`, `Guest ${tag}`, `Unrelated ${tag}zz`]);
+  });
 });

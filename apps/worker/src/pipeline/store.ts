@@ -1,13 +1,14 @@
-import { and, type Database, eq, inArray, schema, type SQL, sql, toPoint } from "@event-discovery/db";
+import { and, artistKey, type Database, eq, inArray, schema, type SQL, sql, toPoint } from "@event-discovery/db";
 import type { CategoryId } from "@event-discovery/db/categories";
 import type { NormalizedEvent } from "@event-discovery/db/types";
 import { sameStreetAddress } from "../lib/address";
 import { normalizeTitle } from "../lib/text";
 import { DEFAULT_TZ, hasUnknownTime } from "../lib/time";
+import { artistsOf } from "./artists";
 import { distanceKm, type Geocoder, GeocodingUnavailable, inServiceArea } from "./geocode";
 import { MATCH_MINUTES, NEARBY_METERS, pickMatch, SAME_PLACE_METERS } from "./match";
 
-const { events, eventSources, invites, rsvps, venues } = schema;
+const { eventArtists, events, eventSources, invites, rsvps, venues } = schema;
 
 /**
  * When two sources describe the same event, the lower number owns the shared
@@ -181,6 +182,7 @@ export async function upsertEvent(
       }
       if (row) {
         await tx.insert(eventSources).values({ eventId: row.id, ...link });
+        await saveArtists(tx, row.id, e);
         return "inserted";
       }
     }
@@ -194,6 +196,7 @@ export async function upsertEvent(
         set: { eventId, sourceUrl: link.sourceUrl, raw: link.raw, lastSeenAt: new Date() },
       });
 
+    await saveArtists(tx, eventId, e);
     if (await ownsEvent(tx, eventId, e.sourceId)) {
       const startsAt = hasUnknownTime(e.startsAt) ? knownStart(sql`${events.startsAt}`, sql`${e.startsAt.toISOString()}::timestamptz`) : e.startsAt;
       await tx.update(events).set({ ...fields, startsAt }).where(eq(events.id, eventId));
@@ -217,6 +220,15 @@ export async function upsertEvent(
     }
     return result;
   });
+}
+
+/** Replaces the artists this source gives for the event; other sources' stay. */
+async function saveArtists(db: Database, eventId: string, e: NormalizedEvent & { categoryId: CategoryId }) {
+  await db.delete(eventArtists).where(and(eq(eventArtists.eventId, eventId), eq(eventArtists.sourceId, e.sourceId)));
+  const names = artistsOf(e);
+  if (names.length) {
+    await db.insert(eventArtists).values(names.map((name) => ({ eventId, sourceId: e.sourceId, artistKey: artistKey(name), name })));
+  }
 }
 
 const localDay = (at: SQL) => sql`(${at} at time zone ${DEFAULT_TZ}::text)::date`;
@@ -305,6 +317,10 @@ export async function mergeEvents(db: Database, a: string, b: string): Promise<s
       invite_id = coalesce(r.invite_id, excluded.invite_id)`);
   await db.update(invites).set({ eventId: keep }).where(eq(invites.eventId, drop));
   await db.update(eventSources).set({ eventId: keep }).where(eq(eventSources.eventId, drop));
+  await db.execute(sql`
+    insert into ${eventArtists} (event_id, source_id, artist_key, name)
+    select ${keep}::uuid, source_id, artist_key, name from ${eventArtists} where event_id = ${drop}
+    on conflict do nothing`);
   await db.delete(events).where(eq(events.id, drop));
   return keep;
 }

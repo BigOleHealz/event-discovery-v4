@@ -65,6 +65,9 @@ patterns, venue list, search radius) can be overridden per deploy through `sourc
    have used most, and the other is deleted.
    When sources overlap, the higher-priority one owns the fields (Ticketmaster, then venue sites, then
    city and library feeds) and the others only fill gaps.
+   Each source's artists are stored in `event_artists` at the same time (`src/pipeline/artists.ts`), for "You like X" in
+   "For you". They come from the performers the source names and, for music, from the title. A tribute never counts as the
+   artist it honours, and an unclear title matches nobody.
 6. **Hide what was removed** (`src/pipeline/unlist.ts`), once after all sources: an upcoming event becomes
    `unlisted` when none of its sources has listed it for more than 3 days. It keeps its RSVPs and invites, and
    returns when a source lists it again. An event stays when any of its sources failed, was skipped, is switched off

@@ -24,14 +24,15 @@ function ev(over: Partial<Candidate>): Candidate {
     priceMax: null,
     currency: null,
     distanceKm: 1,
+    likedArtists: [],
     ...over,
   };
 }
 
 describe("categoryAffinity", () => {
   it("gives picked categories a base affinity and RSVPs raise it", () => {
-    const a = categoryAffinity({ picked: ["music"], rsvps: [{ categoryId: "music", going: 2, interested: 0 }] });
-    const b = categoryAffinity({ picked: ["music"], rsvps: [] });
+    const a = categoryAffinity({ picked: ["music"], artists: [], rsvps: [{ categoryId: "music", going: 2, interested: 0 }] });
+    const b = categoryAffinity({ picked: ["music"], rsvps: [], artists: [] });
     expect(b.get("music")).toBeCloseTo(0.8);
     expect(a.get("music")!).toBeGreaterThan(b.get("music")!);
     expect(a.get("music")!).toBeLessThanOrEqual(1);
@@ -40,6 +41,7 @@ describe("categoryAffinity", () => {
   it("learns categories from RSVPs alone, 'going' more than 'interested'", () => {
     const a = categoryAffinity({
       picked: [],
+      artists: [],
       rsvps: [
         { categoryId: "comedy", going: 1, interested: 0 },
         { categoryId: "film", going: 0, interested: 1 },
@@ -50,14 +52,15 @@ describe("categoryAffinity", () => {
   });
 
   it("reports when there is nothing to go on", () => {
-    expect(hasInterests({ picked: [], rsvps: [] })).toBe(false);
-    expect(hasInterests({ picked: [], rsvps: [{ categoryId: "film", going: 0, interested: 1 }] })).toBe(true);
+    expect(hasInterests({ picked: [], rsvps: [], artists: [] })).toBe(false);
+    expect(hasInterests({ picked: [], rsvps: [], artists: ["Low"] })).toBe(true);
+    expect(hasInterests({ picked: [], artists: [], rsvps: [{ categoryId: "film", going: 0, interested: 1 }] })).toBe(true);
   });
 });
 
 describe("rankRecommendations", () => {
   const rank = (cands: Candidate[], picked: string[], rsvps: Parameters<typeof categoryAffinity>[0]["rsvps"] = []) =>
-    rankRecommendations(cands, { picked, rsvps }, { now, limit: 10 });
+    rankRecommendations(cands, { picked, rsvps, artists: [] }, { now, limit: 10 });
 
   it("leaves out categories the user has no interest in", () => {
     const out = rank([ev({ categoryId: "music" }), ev({ categoryId: "sports" })], ["music"]);
@@ -106,8 +109,24 @@ describe("rankRecommendations", () => {
     expect(went!.reasons).toEqual(["You RSVPed to 2 comedy events", "1.4 miles away"]);
   });
 
+  it("puts liked artists first, however far or late, with the reason", () => {
+    const near = ev({ categoryId: "music", distanceKm: 0 });
+    const liked = ev({ categoryId: "nightlife", distanceKm: 20, startsAt: inDays(80), likedArtists: ["Low Cut Connie", "Low"] });
+    const out = rank([near, liked], ["music"], [{ categoryId: "music", going: 9, interested: 0 }]);
+    expect(out.map((e) => e.id)).toEqual([liked.id, near.id]);
+    expect(out[0]!.reasons[0]).toBe("You like Low Cut Connie and Low");
+    expect(out[0]).not.toHaveProperty("likedArtists");
+  });
+
+  it("keeps every liked artist at one venue, and still caps the rest", () => {
+    const venueName = "Union Transfer";
+    const liked = ["A", "B", "C"].map((name) => ev({ venueName, likedArtists: [name] }));
+    const others = [ev({ venueName }), ev({ venueName })];
+    expect(rank([...others, ...liked], ["music"]).map((e) => e.id).sort()).toEqual(liked.map((e) => e.id).sort());
+  });
+
   it("respects the limit", () => {
     const many = Array.from({ length: 30 }, () => ev({}));
-    expect(rankRecommendations(many, { picked: ["music"], rsvps: [] }, { now, limit: 5 })).toHaveLength(5);
+    expect(rankRecommendations(many, { picked: ["music"], rsvps: [], artists: [] }, { now, limit: 5 })).toHaveLength(5);
   });
 });

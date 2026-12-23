@@ -30,6 +30,8 @@ export const normalizedEventSchema = z.object({
   priceMax: z.number().nonnegative().optional(),
   currency: z.string().length(3).optional(),
   status: z.enum(["scheduled", "cancelled", "postponed"]).optional(),
+  /** Who plays, when the source says so apart from the title. The worker also reads music titles. */
+  performers: z.array(z.string()).optional(),
   raw: z.unknown().optional(),
 });
 
@@ -141,8 +143,14 @@ export type RecommendedEvent = MapEvent & {
   distanceKm: number;
   /** 0..1, higher is better. */
   score: number;
-  /** Short reasons shown under the title, e.g. "You like comedy", "1.2 km away". */
+  /** Short reasons shown under the title, e.g. "You like Low Cut Connie", "1.2 miles away". */
   reasons: string[];
 };
+
+/** Longest artist name we store. */
+export const MAX_ARTIST_NAME = 80;
+
+/** An artist with an upcoming event, offered while someone types a name. */
+export type UpcomingArtist = { name: string; nextStartsAt: string };
 
 export type RsvpStatus = "going" | "interested";

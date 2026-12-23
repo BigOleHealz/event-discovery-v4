@@ -199,6 +199,23 @@ export const eventSources = pgTable(
   ],
 );
 
+/** Who plays at an event, as each of its sources tells it. Rewritten by every import. */
+export const eventArtists = pgTable(
+  "event_artists",
+  {
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    sourceId: text("source_id")
+      .notNull()
+      .references(() => sources.id, { onDelete: "cascade" }),
+    /** `artistKey(name)`: names are only ever compared by this. */
+    artistKey: text("artist_key").notNull(),
+    name: text("name").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.eventId, t.sourceId, t.artistKey] }), index("event_artists_key_idx").on(t.artistKey)],
+);
+
 // ---------------------------------------------------------------------------
 // People: preferences, invites, RSVPs
 // ---------------------------------------------------------------------------
@@ -215,6 +232,22 @@ export const userCategoryPrefs = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.categoryId] })],
+);
+
+/** Artists the user likes. `artistKey` matches the one in `event_artists`. */
+export const userArtists = pgTable(
+  "user_artists",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    artistKey: text("artist_key").notNull(),
+    name: text("name").notNull(),
+    /** Where it came from. Only "picked" (typed or chosen by the user) for now. */
+    origin: text("origin").notNull().default("picked"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.artistKey] })],
 );
 
 export const inviteChannel = pgEnum("invite_channel", ["email", "sms", "link"]);
