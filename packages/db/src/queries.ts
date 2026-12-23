@@ -14,6 +14,7 @@ import {
   type EventSearchResult,
   type MapEvent,
   type RecommendedEvent,
+  type RsvpEvent,
   type RsvpStatus,
   type UpcomingArtist,
 } from "./types";
@@ -197,6 +198,22 @@ export async function getRsvp(db: Database, userId: string, eventId: string): Pr
     .from(rsvps)
     .where(and(eq(rsvps.userId, userId), eq(rsvps.eventId, eventId)));
   return row?.status ?? null;
+}
+
+/**
+ * Events the user answered that ended less than a day ago or are still to come, soonest first, whatever
+ * their status. Many events have no end time, so the caller decides which of today's are over.
+ */
+export async function findRsvpEvents(db: Database, userId: string, now = new Date()): Promise<RsvpEvent[]> {
+  const since = new Date(now.getTime() - 86_400_000);
+  const rows = await db
+    .select({ ...summaryColumns, venueAddress: venues.address, status: events.status, rsvp: rsvps.status })
+    .from(rsvps)
+    .innerJoin(events, eq(events.id, rsvps.eventId))
+    .leftJoin(venues, eq(events.venueId, venues.id))
+    .where(and(eq(rsvps.userId, userId), sql`coalesce(${events.endsAt}, ${events.startsAt}) >= ${since.toISOString()}::timestamptz`))
+    .orderBy(asc(events.startsAt), asc(events.id));
+  return rows.map(toIsoDates);
 }
 
 /**
