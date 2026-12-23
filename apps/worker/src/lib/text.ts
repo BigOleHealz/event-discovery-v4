@@ -60,15 +60,20 @@ export function normalizeTitle(title: string): string {
   return titleTokens(title).join(" ");
 }
 
+/** From "An evening with" and "Special event:". Not in STOP_WORDS, because event ids are built from those. */
+const LEAD_INS = new Set(["evening", "event"]);
+
 /**
  * How alike two event titles are, 0..1. Uses token overlap relative to the
  * shorter title, so "Khruangbin" matches "Khruangbin: A LA SALA Tour 2027"
- * while unrelated shows at the same venue and time do not.
+ * while unrelated shows at the same venue and time do not. Spacing doesn't matter
+ * ("T-Pain" and "TPain").
  */
 export function titleSimilarity(a: string, b: string): number {
-  const ta = new Set(titleTokens(a));
-  const tb = new Set(titleTokens(b));
+  const [ta, tb] = [a, b].map((t) => new Set(titleTokens(t).filter((w) => !LEAD_INS.has(w)))) as [Set<string>, Set<string>];
   if (!ta.size || !tb.size) return 0;
+  const [short, long] = [[...ta].join(""), [...tb].join("")].sort((x, y) => x.length - y.length) as [string, string];
+  if (short.length >= 5 && long.includes(short)) return 1;
   let shared = 0;
   for (const t of ta) if (tb.has(t)) shared++;
   return shared / Math.min(ta.size, tb.size);

@@ -2,8 +2,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Database, eq, inArray, schema, sql } from "@event-discovery/db";
 import type { CategoryId } from "@event-discovery/db/categories";
 import type { NormalizedEvent } from "@event-discovery/db/types";
+import { parseLocalIso } from "../src/lib/time";
 import { type Geocoder, limitGeocoder } from "../src/pipeline/geocode";
-import { createVenueResolver, regeocodeVenues, upsertEvent } from "../src/pipeline/store";
+import { createVenueResolver, mergeEvents, regeocodeVenues, upsertEvent } from "../src/pipeline/store";
 
 /** Needs the PostGIS database with migrations and seed applied (CI does both). */
 describe.skipIf(!process.env.DATABASE_URL)("store (database)", () => {
@@ -27,10 +28,10 @@ describe.skipIf(!process.env.DATABASE_URL)("store (database)", () => {
     ...over,
   });
 
-  async function store(e: NormalizedEvent & { categoryId: CategoryId }, resolve = createVenueResolver(db, geocode, log)) {
+  async function store(e: NormalizedEvent & { categoryId: CategoryId }, resolve = createVenueResolver(db, geocode, log), liveIds?: Set<string>) {
     const venue = await resolve(e.venue);
     if (!venue) return { result: "no-venue" as const };
-    const result = await upsertEvent(db, e, venue);
+    const result = await upsertEvent(db, e, venue, liveIds);
     const [link] = await db.select().from(schema.eventSources).where(eq(schema.eventSources.externalId, e.externalId));
     touched.add(link!.eventId);
     const [row] = await db.select().from(schema.events).where(eq(schema.events.id, link!.eventId));
@@ -106,5 +107,120 @@ describe.skipIf(!process.env.DATABASE_URL)("store (database)", () => {
     expect(moved).toBe(1);
     const [row] = await db.execute<{ lat: number }>(sql`select ST_Y(location) as lat from events where id = ${event!.id}`);
     expect(row!.lat).toBeCloseTo(39.96);
+  });
+
+  /** 7 PM in Philadelphia, a different day for each test so their events never meet. */
+  const evening = (day: number, minutes = 0) => {
+    const d = new Date(start.getTime() + day * 86_400_000).toISOString().slice(0, 10);
+    return new Date(parseLocalIso(`${d}T19:00:00`)!.getTime() + minutes * 60_000);
+  };
+  const midnight = (day: number) => evening(day, -19 * 60);
+
+  it("keeps an early and a late show apart when another source lists both an hour off", async () => {
+    const title = `Two Sets ${tag}`;
+    const early = await store(ev({ sourceId: "jsonld-venues", externalId: `${tag}-early`, title, startsAt: evening(1) }));
+    const late = await store(ev({ sourceId: "jsonld-venues", externalId: `${tag}-late`, title, startsAt: evening(1, 90) }));
+    expect(late.result).toBe("inserted");
+
+    const tmEarly = ev({ sourceId: "ticketmaster", externalId: `${tag}-tme`, title, startsAt: evening(1, 60) });
+    const tmLate = ev({ sourceId: "ticketmaster", externalId: `${tag}-tml`, title, startsAt: evening(1, 150) });
+    // 60 minutes from the early show and 30 from the late one: not clear yet, so not merged.
+    expect((await store(tmEarly)).result).toBe("inserted");
+    expect((await store(tmLate)).event!.id).toBe(late.event!.id);
+    // The next run settles it, because the late show is spoken for.
+    expect(await store(tmEarly)).toMatchObject({ result: "merged", event: { id: early.event!.id } });
+    expect((await store(tmLate)).event!.id).toBe(late.event!.id);
+  });
+
+  it("matches a listing without a start time by its date, and keeps the known time", async () => {
+    const title = `Timeless ${tag}`;
+    const tba = ev({ sourceId: "ticketmaster", externalId: `${tag}-tba`, title, startsAt: midnight(3) });
+    const a = await store(tba);
+    const b = await store(ev({ sourceId: "jsonld-venues", externalId: `${tag}-timed`, title, startsAt: evening(3) }));
+    expect(b).toMatchObject({ result: "merged", event: { id: a.event!.id, startsAt: evening(3) } });
+    expect((await store(tba)).event!.startsAt).toEqual(evening(3));
+  });
+
+  it("doesn't guess which of two shows a listing without a start time is", async () => {
+    const title = `Unclear ${tag}`;
+    await store(ev({ sourceId: "jsonld-venues", externalId: `${tag}-u1`, title, startsAt: evening(5) }));
+    await store(ev({ sourceId: "jsonld-venues", externalId: `${tag}-u2`, title, startsAt: evening(5, 150) }));
+    expect((await store(ev({ sourceId: "ticketmaster", externalId: `${tag}-u3`, title, startsAt: midnight(5) }))).result).toBe("inserted");
+  });
+
+  it("follows an event whose id and title changed, but only once the old id is gone", async () => {
+    const at = { sourceId: "jsonld-venues", startsAt: evening(7) };
+    const a = await store(ev({ ...at, externalId: `${tag}-old`, title: `Renamed Band ${tag}` }));
+    const renamed = ev({ ...at, externalId: `${tag}-new`, title: `Renamed Band ${tag} (sold out)` });
+    expect((await store(renamed, undefined, new Set([`${tag}-new`]))).event!.id).toBe(a.event!.id);
+    const both = ev({ ...at, externalId: `${tag}-new2`, title: `Renamed Band ${tag} upstairs` });
+    expect((await store(both, undefined, new Set([`${tag}-new`, `${tag}-new2`]))).result).toBe("inserted");
+  });
+
+  it("matches a misplaced pin by the venue's name", async () => {
+    const title = `Far Pin ${tag}`;
+    const at = (name: string, lat: number) => ({ title, startsAt: evening(9), venue: { name: `${name} ${tag}`, address: `${lat} Test St`, lat, lng: -75.16 } });
+    venueNames.push(`Pin Hall ${tag}`, `The Pin Hall Philadelphia ${tag}`, `Other Room ${tag}`);
+    const a = await store(ev({ sourceId: "jsonld-venues", externalId: `${tag}-p1`, ...at("Pin Hall", 39.95) }));
+    const b = await store(ev({ sourceId: "ticketmaster", externalId: `${tag}-p2`, ...at("The Pin Hall Philadelphia", 39.955) }));
+    expect(b).toMatchObject({ result: "merged", event: { id: a.event!.id } });
+    expect((await store(ev({ sourceId: "free-library", externalId: `${tag}-p3`, ...at("Other Room", 39.955 + 0.005) }))).result).toBe("inserted");
+  });
+
+  it("doesn't join a new show to a rescheduled one that has its old date in its key", async () => {
+    const show = { sourceId: "jsonld-venues", title: `Residency ${tag}` };
+    const a = await store(ev({ ...show, externalId: `${tag}-r1`, startsAt: evening(11) }));
+    await store(ev({ ...show, externalId: `${tag}-r1`, startsAt: evening(13) }));
+    const b = await store(ev({ ...show, externalId: `${tag}-r2`, startsAt: evening(11) }));
+    expect(b.result).toBe("inserted");
+    expect(b.event!.id).not.toBe(a.event!.id);
+  });
+
+  it("combines two stored events once a corrected title shows they are one, with their RSVPs and invites", async () => {
+    const at = evening(15);
+    const venueSide = await store(ev({ sourceId: "jsonld-venues", externalId: `${tag}-m1`, title: "Private party", startsAt: at, description: "Doors at 6." }));
+    const tm = ev({ sourceId: "ticketmaster", externalId: `${tag}-m2`, title: `Mystery Guest ${tag}`, startsAt: at });
+    const tmSide = await store(tm);
+    expect(tmSide.event!.id).not.toBe(venueSide.event!.id);
+
+    const [host, ana, ben] = ["host", "ana", "ben"].map((n) => `${tag}-${n}`) as [string, string, string];
+    await db.insert(schema.user).values([host, ana, ben].map((id) => ({ id, name: id, email: `${id}@example.test` })));
+    try {
+      const invite = async (eventId: string, n: number) =>
+        (await db.insert(schema.invites).values({ token: `${tag}-${n}`, inviterId: host, eventId, channel: "link" }).returning())[0]!.id;
+      const [old, kept] = [tmSide.event!.id, venueSide.event!.id];
+      const oldInvite = await invite(old, 1);
+      await invite(kept, 2);
+      await db.insert(schema.rsvps).values([
+        { userId: ana, eventId: old, status: "going", inviteId: oldInvite },
+        { userId: ana, eventId: kept, status: "interested" },
+        { userId: ben, eventId: kept, status: "going" },
+        { userId: host, eventId: old, status: "interested" },
+      ]);
+
+      const merged = await store(ev({ sourceId: "jsonld-venues", externalId: `${tag}-m1`, title: `Mystery Guest ${tag} + support`, startsAt: at }));
+      // The side with more RSVPs and invites keeps its address; Ticketmaster still owns the title.
+      expect(merged).toMatchObject({ result: "merged", event: { id: kept, title: `Mystery Guest ${tag}`, description: "Doors at 6." } });
+      expect(await db.select().from(schema.events).where(eq(schema.events.id, old))).toEqual([]);
+      const rsvps = await db.select().from(schema.rsvps).where(eq(schema.rsvps.eventId, kept)).orderBy(schema.rsvps.userId);
+      expect(rsvps.map((r) => [r.userId, r.status, r.inviteId])).toEqual([
+        [ana, "going", oldInvite],
+        [ben, "going", null],
+        [host, "interested", null],
+      ]);
+      expect(await db.select().from(schema.invites).where(eq(schema.invites.eventId, kept))).toHaveLength(2);
+      expect(await store(tm)).toMatchObject({ result: "updated", event: { id: kept } });
+    } finally {
+      await db.delete(schema.user).where(inArray(schema.user.id, [host, ana, ben]));
+    }
+  });
+
+  it("takes a start time from either side when combining", async () => {
+    const at = { sourceId: "jsonld-venues", title: `Merge Time ${tag}` };
+    const a = await store(ev({ ...at, externalId: `${tag}-mt1`, startsAt: midnight(17) }));
+    const b = await store(ev({ ...at, externalId: `${tag}-mt2`, startsAt: evening(17) }));
+    const keep = await mergeEvents(db, a.event!.id, b.event!.id);
+    const [row] = await db.select().from(schema.events).where(eq(schema.events.id, keep));
+    expect(row!.startsAt).toEqual(evening(17));
   });
 });
