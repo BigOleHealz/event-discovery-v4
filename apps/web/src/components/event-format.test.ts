@@ -15,6 +15,9 @@ describe("formatWhen", () => {
   it("uses the event's local time wherever it runs", () => {
     expect(formatWhen("2026-12-23T01:00:00.000Z")).toBe("Tue, Dec 22, 8:00 PM");
   });
+  it("doesn't show midnight when the source gave only a date", () => {
+    expect(formatWhen("2027-02-28T05:00:00.000Z")).toBe("Sun, Feb 28, time not listed");
+  });
 });
 
 describe("directionsHref", () => {

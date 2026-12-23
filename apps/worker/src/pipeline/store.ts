@@ -20,6 +20,7 @@ export const SOURCE_PRIORITY: Record<string, number> = {
   "axs-venues": 2,
   "city-winery": 2,
   "penn-museum": 2,
+  "colonial-theatre": 2,
   "phila-gov-calendars": 3,
   "free-library": 3,
   seed: 9,

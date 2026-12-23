@@ -57,8 +57,8 @@ events are missing from it because they need the geocoding key):
 | Talks & learning | 14 | | Film, sports, outdoors, family, community, tech | 0 |
 
 Weeks hold 32 to 60 events each, so the calendar is even; the gap is variety. Eleven venues supply everything, and
-Helium, City Winery and Chris’ Jazz Cafe supply 60% of it. Ticketmaster should fill sports and theatre. It
-won’t fill outdoors, family or film, so those are where new sources help most.
+Helium, City Winery and Chris’ Jazz Cafe supply 60% of it. Ticketmaster would
+mostly add sports and big shows. It won’t fill outdoors, family or film, so those are where new sources help most.
 
 ### Shortlist
 
@@ -67,11 +67,13 @@ won’t fill outdoors, family or film, so those are where new sources help most.
 | 1 | Schuylkill Center: hikes, workdays, children’s programs | Event data on the list page | 48 | Low | Built ([#63](https://github.com/BigOleHealz/event-discovery-v4/issues/63)): `jsonld-venues` |
 | 2 | Penn Museum: family days, workshops | HTML calendar, no feed | 15 with exact dates | Low | Built ([#61](https://github.com/BigOleHealz/event-discovery-v4/issues/61)): `penn-museum` |
 | 3 | Keswick Theatre: concerts, comedy | HTML list, no feed | 45 | Low | Built ([#62](https://github.com/BigOleHealz/event-discovery-v4/issues/62)): `axs-venues` |
-| 4 | Colonial Theatre, Phoenixville: concerts and classic films | Times only on event pages, 30 seconds apart | 21, plus films | Medium | To do ([#64](https://github.com/BigOleHealz/event-discovery-v4/issues/64)) |
+| 4 | Colonial Theatre, Phoenixville: concerts and classic films | The data its own calendar page loads. Film times are only in a ticketing feed that refuses crawlers | 20, plus 30 films | Low | Built ([#64](https://github.com/BigOleHealz/event-discovery-v4/issues/64)): `colonial-theatre` |
 | 5 | Bartram’s Garden: free outdoor days | Same calendar plugin as the Schuylkill Center | 0 in winter | Low | Look again in March ([#65](https://github.com/BigOleHealz/event-discovery-v4/issues/65)) |
 
-All five allow our crawler in `robots.txt`. After the first three, the map gains its first outdoors, family and
-community events. Sports and film stay thin until Ticketmaster and the Colonial are in.
+All five allow our crawler in `robots.txt`. With the first four, the map gains its first outdoors, family,
+community and film events. Sports stay missing, which is
+fine for now: Ticketmaster is low priority (Dec 23, 2026), because most people already hear about big games and shows.
+Local events that people wouldn’t otherwise find come first.
 
 ### Checked and not worth building
 

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { normalizedEventSchema } from "@event-discovery/db/types";
 import { type AegEvent, eventsFromAegHtml, normalizeAegEvent } from "../src/adapters/aeg-venues";
 import { normalizeCityWineryEvent } from "../src/adapters/city-winery";
+import { type ColonialPost, eventsFromColonialPost } from "../src/adapters/colonial-theatre";
 import { detailLinks, normalizeJsonLdEvent } from "../src/adapters/jsonld-venues";
 import { eventsFromPennCard } from "../src/adapters/penn-museum";
 import { sameStreetAddress } from "../src/lib/address";
@@ -195,5 +196,35 @@ describe("Schuylkill Center", () => {
     expect(event("20 – 25")).toMatchObject({ priceMin: 20, priceMax: 25, categoryId: "family", description: "Nature play." });
     expect(event("$1,250.50")).toMatchObject({ priceMin: 1250.5, priceMax: 1250.5 });
     expect(event("0")).toMatchObject({ priceMin: 0, priceMax: 0 });
+  });
+});
+
+describe("Colonial Theatre", () => {
+  const data = JSON.parse(fixture("colonial-theatre.json")) as { events: ColonialPost[]; films: ColonialPost[] };
+  const list = "https://thecolonialtheatre.com/wp-json/wp/v2/events";
+  const read = (posts: ColonialPost[], title: string) => posts.flatMap((p) => eventsFromColonialPost(p, list)).filter((e) => e.title.includes(title));
+
+  it("reads the time out of the hand-written date, with or without a room", () => {
+    expect(read(data.events, "Steel Pulse")[0]).toMatchObject({ categoryId: "music", startsAt: new Date("2027-04-11T00:00:00Z") });
+    expect(read(data.events, "JOHNNYSWIM")[0]!.startsAt.toISOString()).toBe("2027-02-06T01:00:00.000Z");
+    expect(read(data.events, "Pam Jenoff")[0]).toMatchObject({ categoryId: "education-talks", startsAt: new Date("2027-02-10T23:30:00Z") });
+  });
+
+  it("stores an event with no time as midnight, lasting the day", () => {
+    const [e] = read(data.events, "Go to the Movies");
+    expect(e!.startsAt.toISOString()).toBe("2027-01-30T05:00:00.000Z");
+    expect(e!.endsAt?.toISOString()).toBe("2027-01-31T04:59:00.000Z");
+  });
+
+  it("keeps a festival as one event, and splits separate dates", () => {
+    expect(read(data.events, "BLOBFEST")).toEqual([expect.objectContaining({ categoryId: "festivals-fairs", endsAt: new Date("2027-07-12T03:59:00Z") })]);
+    expect(read(data.events, "Christmas Spectacular")).toHaveLength(2);
+  });
+
+  it("lists every date of a film", () => {
+    const [solaris] = read(data.films, "Solaris");
+    expect(normalizedEventSchema.safeParse(solaris).success).toBe(true);
+    expect(solaris).toMatchObject({ title: "Solaris (1972)", categoryId: "film", description: "Directed by Andrei Tarkovsky. Science Fiction, 2h 47m" });
+    expect(read(data.films, "Dune").length).toBeGreaterThan(3);
   });
 });

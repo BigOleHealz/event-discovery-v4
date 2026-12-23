@@ -20,16 +20,17 @@ export function formatPrice(e: Pick<MapEvent, "priceMin" | "priceMax">): string 
   return min === max ? fmt(min) : `${fmt(min)}–${fmt(max)}`;
 }
 
+/** The local start time, or "time not listed" for a source that gave only a date, which is stored as midnight. */
+export function formatTime(startsAt: Date): string {
+  const time = startsAt.toLocaleTimeString("en-US", { timeZone: DEFAULT_TIME_ZONE, hour: "numeric", minute: "2-digit" });
+  return time === "12:00 AM" ? "time not listed" : time;
+}
+
 /** In the event's local time, so the server and every visitor show the same thing. */
 export function formatWhen(iso: string): string {
-  return new Date(iso).toLocaleString("en-US", {
-    timeZone: DEFAULT_TIME_ZONE,
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
+  const startsAt = new Date(iso);
+  const date = startsAt.toLocaleDateString("en-US", { timeZone: DEFAULT_TIME_ZONE, weekday: "short", month: "short", day: "numeric" });
+  return `${date}, ${formatTime(startsAt)}`;
 }
 
 /** Opens the maps app on a phone and Google Maps elsewhere. A plain link, so it uses no paid API. */

@@ -1,4 +1,5 @@
 import { DEFAULT_TIME_ZONE } from "@event-discovery/db/types";
+import { formatTime } from "@/components/event-format";
 
 /** The public facts about an event that its invite pages show. */
 export type InviteEvent = {
@@ -46,7 +47,7 @@ function localDay(d: Date): string {
  * these pages render on the server, whose own zone is UTC.
  */
 export function formatInviteWhen(startsAt: Date, now: Date): string {
-  const time = startsAt.toLocaleTimeString("en-US", { timeZone: DEFAULT_TIME_ZONE, hour: "numeric", minute: "2-digit" });
+  const time = formatTime(startsAt);
   if (localDay(startsAt) === localDay(now)) return `Today, ${time}`;
   const date = startsAt.toLocaleDateString("en-US", {
     timeZone: DEFAULT_TIME_ZONE,
