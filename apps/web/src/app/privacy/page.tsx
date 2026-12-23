@@ -51,8 +51,6 @@ export default function PrivacyPage() {
         </p>
         <p>
           Google also sends codes that confirm it was you. We use them only while you sign in and don&apos;t store them.
-          If you last signed in before December 23, 2026, we may still have older codes, which are removed the next time
-          you sign in.
         </p>
       </Section>
 
