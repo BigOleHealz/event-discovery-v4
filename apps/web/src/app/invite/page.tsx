@@ -1,3 +1,4 @@
+import { io } from "next/cache";
 import Link from "next/link";
 import { Suspense } from "react";
 import { z } from "zod";
@@ -30,6 +31,7 @@ async function Content({ searchParams }: { searchParams: Promise<{ eventId?: str
   const { eventId } = await searchParams;
   const parsedId = z.uuid().safeParse(eventId);
   const event = parsedId.success ? await getInviteEvent(parsedId.data) : null;
+  await io(); // a prefetch of this page must not freeze the time
   const now = new Date();
   const state = event ? inviteEventState(event, now) : "open";
   const stats = user && (await getInviteStats(user.id));
