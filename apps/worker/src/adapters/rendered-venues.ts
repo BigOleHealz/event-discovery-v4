@@ -6,6 +6,7 @@ import { categoryAtVenue } from "../pipeline/categorize";
 import { type ExtractedEvent, extractEventsWithLlm, MAX_CHARS } from "../pipeline/extract";
 import type { VenuePage } from "../sources/philly-venues";
 import { detailLinks, eventExternalId, eventsFromHtml, uniqueByPerformance } from "./jsonld-venues";
+import { eventsFromPhilamoca } from "./philamoca";
 import { type AdapterContext, type SourceAdapter, SourceSkipped } from "./types";
 
 export type Place = { name: string; address: string; lat?: number; lng?: number };
@@ -13,6 +14,8 @@ export type Place = { name: string; address: string; lat?: number; lng?: number 
 export type RenderedVenuePage = VenuePage & RenderOptions & {
   /** Skip JSON-LD and go straight to LLM extraction (for pages whose JSON-LD is known to be incomplete). */
   forceLlm?: boolean;
+  /** The page has its own exact parser: read it as plain HTML, with no browser or Claude. */
+  format?: "philamoca";
   /**
    * For presenters with several halls: hall names the page uses (matched case-insensitively
    * as a substring of the extracted venue name) → where that is.
@@ -42,7 +45,7 @@ export function renderedVenuesAdapter(
       let needKey = 0;
       for (const venue of venues) {
         try {
-          const events = await eventsFromVenue(sourceId, venue, getRenderer(), ctx);
+          const events = await eventsFromVenue(sourceId, venue, getRenderer, ctx);
           if (events === null) {
             needKey++;
             ctx.reportUnread(new URL(venue.url).origin);
@@ -68,7 +71,12 @@ export function renderedVenuesAdapter(
 }
 
 /** Events from one venue's pages, or null when they need Claude and there is no key. */
-async function eventsFromVenue(sourceId: string, venue: RenderedVenuePage, renderer: PageRenderer, ctx: AdapterContext): Promise<NormalizedEvent[] | null> {
+async function eventsFromVenue(sourceId: string, venue: RenderedVenuePage, getRenderer: () => PageRenderer, ctx: AdapterContext): Promise<NormalizedEvent[] | null> {
+  if (venue.format === "philamoca") {
+    const html = await ctx.http.text(venue.url, { signal: ctx.signal, respectRobots: true });
+    return eventsFromPhilamoca(sourceId, html, venue);
+  }
+  const renderer = getRenderer();
   const out: NormalizedEvent[] = [];
   let urls = [venue.url, ...(venue.extraUrls ?? [])];
   if (venue.detailLinks) {
