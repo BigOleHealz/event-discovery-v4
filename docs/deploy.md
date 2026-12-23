@@ -29,7 +29,7 @@ Daily limits there, set under Google Maps Platform > Quotas, keep both services 
 | Limit | Value | When it runs out |
 | --- | --- | --- |
 | Geocoding API requests | 300 a day | Place search fails, and the daily import, which shares it, skips events it can't locate |
-| Maps JavaScript API map loads | 300 a day | The map stops loading for everyone until the next day |
+| Maps JavaScript API map loads | 300 a day | The map stops loading for everyone until the next day. Shared event links on phones and known crawlers start no map, to save loads |
 
 A budget alert emails the billing admins at $5, $9 and $10 of spending in a month, across everything in the Google Cloud
 project. It doesn't stop spending.
