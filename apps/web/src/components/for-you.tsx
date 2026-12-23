@@ -268,7 +268,7 @@ export function ForYou({
                       <span className="min-w-0">
                         <span className="block truncate text-sm font-medium">{e.title}</span>
                         <span className="block text-xs text-neutral-600 dark:text-neutral-400">
-                          {formatWhen(e.startsAt)}
+                          {formatWhen(e.startsAt, e.endsAt)}
                           {e.venueName ? ` · ${e.venueName}` : ""}
                           {price ? ` · ${price}` : ""}
                         </span>

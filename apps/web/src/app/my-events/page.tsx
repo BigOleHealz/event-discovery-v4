@@ -73,7 +73,7 @@ function Row({ event: e }: { event: RsvpEvent }) {
       <span className="min-w-0 flex-1">
         <span className="block font-semibold break-words">{e.title}</span>
         <span className={`mt-0.5 block text-sm ${MUTED}`}>
-          <span className={e.status === "cancelled" ? "line-through" : ""}>{formatWhen(e.startsAt)}</span>
+          <span className={e.status === "cancelled" ? "line-through" : ""}>{formatWhen(e.startsAt, e.endsAt)}</span>
           {e.venueName && ` · ${e.venueName}`}
         </span>
         {changed && (

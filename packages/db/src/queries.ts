@@ -1,4 +1,5 @@
-import { and, asc, eq, inArray, isNotNull, lte, notExists, or, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNotNull, lte, ne, notExists, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { artistKey, MAX_ARTISTS_PER_USER } from "./artists";
 import { isCategoryId } from "./categories";
 import type { Database } from "./client";
@@ -12,6 +13,7 @@ import {
   type EventDetails,
   type EventSearch,
   type EventSearchResult,
+  type EventSummary,
   type MapEvent,
   type RecommendedEvent,
   type RsvpEvent,
@@ -79,7 +81,24 @@ export async function findEventById(db: Database, id: string): Promise<EventDeta
     .from(events)
     .leftJoin(venues, eq(events.venueId, venues.id))
     .where(eq(events.id, id));
-  return row ? toIsoDates(row) : null;
+  return row ? { ...toIsoDates(row), otherDates: await findOtherDates(db, id) } : null;
+}
+
+/** Sources list each performance as its own event, so the same title at the same venue is the same show. */
+async function findOtherDates(db: Database, id: string, limit = 6): Promise<EventSummary[]> {
+  const shown = alias(events, "shown");
+  const rows = await db
+    .select(summaryColumns)
+    .from(shown)
+    .innerJoin(
+      events,
+      and(eq(events.venueId, shown.venueId), sql`lower(${events.title}) = lower(${shown.title})`, ne(events.id, shown.id)),
+    )
+    .leftJoin(venues, eq(events.venueId, venues.id))
+    .where(and(eq(shown.id, id), eq(events.status, "scheduled"), gt(events.startsAt, sql`now()`)))
+    .orderBy(asc(events.startsAt), asc(events.id))
+    .limit(limit);
+  return rows.map(toIsoDates);
 }
 
 /** Start-hour condition for the given windows, or null when they don't narrow anything. */
