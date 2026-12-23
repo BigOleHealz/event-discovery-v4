@@ -70,6 +70,7 @@ export function normalizeAegEvent(sourceId: string, e: AegEvent, venue: AegVenue
     url: `${venue.siteUrl.replace(/\/$/, "")}/events/detail/?event_id=${e.eventId}`,
     title,
     description,
+    performers: supporting ? [`with ${supporting}`] : undefined,
     categoryId: categoryAtVenue(venue, title, bio),
     startsAt,
     venue: {
@@ -110,6 +111,7 @@ export function eventsFromAegHtml(sourceId: string, html: string, venue: AegVenu
       url: `${venue.siteUrl}/events/detail/${id}`,
       title,
       description: excerpt([presentedBy, tour, supporting].filter(Boolean).join(". ")),
+      performers: supporting ? [`with ${supporting}`] : undefined,
       categoryId: categoryAtVenue(venue, title, tour),
       startsAt,
       venue: { name: venue.name, address: venue.address, city: venue.city ?? "Philadelphia", region: "PA", lat: venue.lat, lng: venue.lng },

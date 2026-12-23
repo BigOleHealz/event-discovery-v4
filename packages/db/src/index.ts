@@ -1,5 +1,6 @@
 export * from "./client";
 export * from "./queries";
+export * from "./artists";
 export * from "./categories";
 export * from "./types";
 export * as schema from "./schema";

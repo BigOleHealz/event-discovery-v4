@@ -1,4 +1,5 @@
 import { CATEGORY_IDS } from "@event-discovery/db/categories";
+import { MAX_ARTIST_NAME } from "@event-discovery/db/types";
 import { z } from "zod";
 import { milesToKm } from "./filters";
 import { parseFilterParams, type FilterParams } from "./event-search";
@@ -8,6 +9,14 @@ export const FOR_YOU_RADIUS_KM = milesToKm(15);
 
 export const interestsBodySchema = z.object({
   categoryIds: z.array(z.enum(CATEGORY_IDS)).max(CATEGORY_IDS.length),
+});
+
+/** One artist to add or remove. */
+export const artistBodySchema = z.object({
+  name: z
+    .string()
+    .transform((s) => s.replace(/\s+/g, " ").trim())
+    .pipe(z.string().min(1).max(MAX_ARTIST_NAME)),
 });
 
 export const rsvpBodySchema = z.object({

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FOR_YOU_RADIUS_KM, interestsBodySchema, parseRecommendationQuery, rsvpBodySchema } from "./personal";
+import { artistBodySchema, FOR_YOU_RADIUS_KM, interestsBodySchema, parseRecommendationQuery, rsvpBodySchema } from "./personal";
 
 describe("parseRecommendationQuery", () => {
   const parse = (q: string) => parseRecommendationQuery(new URLSearchParams(q));
@@ -45,5 +45,14 @@ describe("body schemas", () => {
     expect(rsvpBodySchema.safeParse({ status: null }).success).toBe(true);
     expect(rsvpBodySchema.safeParse({ status: "going" }).success).toBe(true);
     expect(rsvpBodySchema.safeParse({ status: "maybe" }).success).toBe(false);
+  });
+});
+
+describe("artistBodySchema", () => {
+  it("tidies the name and rejects empty or very long ones", () => {
+    expect(artistBodySchema.parse({ name: "  Low   Cut Connie " })).toEqual({ name: "Low Cut Connie" });
+    expect(artistBodySchema.safeParse({ name: "   " }).success).toBe(false);
+    expect(artistBodySchema.safeParse({ name: "x".repeat(81) }).success).toBe(false);
+    expect(artistBodySchema.safeParse({}).success).toBe(false);
   });
 });

@@ -4,10 +4,11 @@ import { CATEGORIES, categoryColor, categoryName } from "@event-discovery/db/cat
 import type { MapEvent, RecommendedEvent } from "@event-discovery/db/types";
 import { useEffect, useState } from "react";
 import { buildRecommendationQuery, DATE_PRESETS, formatMiles, type Filters, type Point } from "@/lib/filters";
+import { ArtistPicker } from "./artist-picker";
 import { CategoryChip } from "./chip";
 import { formatPrice, formatWhen } from "./event-format";
 
-type Signals = { picked: string[]; rsvps: { categoryId: string; going: number; interested: number }[] };
+type Signals = { picked: string[]; rsvps: { categoryId: string; going: number; interested: number }[]; artists: string[] };
 type Recs = { hasInterests: boolean; filterMatchesInterests: boolean; events: RecommendedEvent[] };
 
 /** Matches `RECOMMEND_DEFAULT_DAYS` on the server. */
@@ -47,6 +48,7 @@ export function ForYou({
   const [reload, setReload] = useState(0);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [artistError, setArtistError] = useState<string | null>(null);
 
   // Everything the picks depend on. The date window is resolved against "now" inside the effect.
   const key = JSON.stringify([filters, center.lat, center.lng, radiusKm, refreshKey, reload]);
@@ -112,6 +114,29 @@ export function ForYou({
     }
   }
 
+  async function saveArtist(name: string, on: boolean) {
+    // Otherwise the first artist would count as "done" and close the picker.
+    setEditing(true);
+    setArtistError(null);
+    setState((s) => {
+      if (s.kind !== "ready") return s;
+      const others = s.signals.artists.filter((a) => a.toLowerCase() !== name.toLowerCase());
+      return { ...s, signals: { ...s.signals, artists: on ? [...others, name] : others } };
+    });
+    try {
+      const res = await fetch("/api/me/artists", {
+        method: on ? "POST" : "DELETE",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ name }),
+      });
+      if (!res.ok) setArtistError(((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? "Couldn't save that. Try again.");
+    } catch {
+      setArtistError("Couldn't save that. Check your connection and try again.");
+    } finally {
+      setReload((r) => r + 1);
+    }
+  }
+
   const showPicker = editing || !recs.hasInterests;
   const learned = signals.rsvps.filter((r) => r.going + r.interested > 0 && !signals.picked.includes(r.categoryId));
 
@@ -128,27 +153,45 @@ export function ForYou({
         </div>
         {!recs.hasInterests && (
           <p className="mt-1 text-xs text-neutral-600 dark:text-neutral-400">
-            Pick a few kinds of events you like and we&apos;ll rank what&apos;s on nearby.
+            Pick a few bands or kinds of events you like and we&apos;ll rank what&apos;s on nearby.
           </p>
         )}
         {showPicker ? (
-          <div className="mt-2 flex flex-wrap gap-2 md:gap-1.5" aria-busy={saving}>
-            {CATEGORIES.map((c) => {
-              const on = signals.picked.includes(c.id);
-              return (
-                <CategoryChip
-                  key={c.id}
-                  category={c}
-                  on={on}
-                  onClick={() => savePicked(on ? signals.picked.filter((x) => x !== c.id) : [...signals.picked, c.id])}
-                />
-              );
-            })}
-          </div>
+          <>
+            <ArtistPicker
+              artists={signals.artists}
+              error={artistError}
+              onAdd={(name) => saveArtist(name, true)}
+              onRemove={(name) => saveArtist(name, false)}
+            />
+            <h3 className="mt-4 font-semibold md:mt-3">Kinds of events you like</h3>
+            <div className="mt-2 flex flex-wrap gap-2 md:gap-1.5" aria-busy={saving}>
+              {CATEGORIES.map((c) => {
+                const on = signals.picked.includes(c.id);
+                return (
+                  <CategoryChip
+                    key={c.id}
+                    category={c}
+                    on={on}
+                    onClick={() => savePicked(on ? signals.picked.filter((x) => x !== c.id) : [...signals.picked, c.id])}
+                  />
+                );
+              })}
+            </div>
+          </>
         ) : (
-          <p className="mt-1 text-xs text-neutral-700 dark:text-neutral-300">
-            {signals.picked.length ? signals.picked.map(categoryName).join(", ") : "Nothing picked yet"}
-          </p>
+          <>
+            <p className="mt-1 text-xs text-neutral-700 dark:text-neutral-300">
+              {signals.picked.length ? signals.picked.map(categoryName).join(", ") : "No kinds of events picked yet"}
+            </p>
+            {signals.artists.length ? (
+              <p className="mt-1 text-xs text-neutral-700 dark:text-neutral-300">Bands and artists: {signals.artists.join(", ")}</p>
+            ) : (
+              <button type="button" className="min-h-11 text-sm underline max-md:-mb-2 md:min-h-0 md:text-xs" onClick={() => setEditing(true)}>
+                Add bands you like
+              </button>
+            )}
+          </>
         )}
         {learned.length > 0 && (
           <p className="mt-2 text-xs text-neutral-600 dark:text-neutral-400">
@@ -161,9 +204,9 @@ export function ForYou({
         <>
           <p className="px-4 py-2 text-xs text-neutral-600 dark:text-neutral-400" aria-live="polite">
             {!recs.filterMatchesInterests
-              ? "None of the categories in your filter are among your interests. Clear the category filter or add an interest."
+              ? "Nothing in your category filter matches your interests. Clear the category filter or add an interest."
               : recs.events.length
-                ? `Top ${recs.events.length} within ${formatMiles(radiusKm)}, ${windowLabel(filters)}`
+                ? `Top ${recs.events.length} within ${formatMiles(radiusKm)}, ${windowLabel(filters)}${signals.artists.length && filters.datePreset === "any" ? ", plus later shows by artists you like" : ""}`
                 : `Nothing matches your interests and filters within ${formatMiles(radiusKm)}, ${windowLabel(filters)}. Try widening the filters or adding interests.`}
           </p>
           <ol className="divide-y border-t">

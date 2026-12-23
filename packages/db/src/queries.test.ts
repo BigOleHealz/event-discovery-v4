@@ -2,7 +2,11 @@ import { eq, like } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb } from "./client";
 import { toPoint } from "./geo";
-import { findEventById, findEventsInBounds, getInterestSignals, getRsvp, recommendEvents, setPickedCategories, setRsvp } from "./queries";
+import { artistKey } from "./artists";
+import {
+  addUserArtist, findEventById, findEventsInBounds, findUpcomingArtists, getInterestSignals, getRsvp, recommendEvents, removeUserArtist,
+  setPickedCategories, setRsvp,
+} from "./queries";
 import * as schema from "./schema";
 import { hoursForTimeOfDay } from "./types";
 
@@ -209,5 +213,93 @@ describe.skipIf(!process.env.DATABASE_URL)("recommendEvents", () => {
 
     await setRsvp(db, userId, standup!.id, null);
     expect(await getRsvp(db, userId, standup!.id)).toBeNull();
+  });
+});
+
+describe.skipIf(!process.env.DATABASE_URL)("liked artists", () => {
+  const db = createDb(process.env.DATABASE_URL!);
+  const tag = `${Date.now()}`;
+  const userId = `test-artists-${tag}`;
+  // An empty patch of ocean, so other events in the database don't get in the way.
+  const near = { lng: -41, lat: 31, radiusKm: 25 };
+  const day = 86_400_000;
+  /** Names no real event has. */
+  const low = `Low${tag}`;
+  const lowCut = `Low${tag} Cut Connie`;
+
+  async function addEvent(title: string, days: number, artists: string[], over: { categoryId?: string; status?: "cancelled" } = {}) {
+    const [row] = await db
+      .insert(schema.events)
+      .values({
+        title,
+        categoryId: "music",
+        startsAt: new Date(Date.now() + days * day),
+        location: toPoint(near.lng, near.lat) as never,
+        dedupeKey: `artists-${tag}-${title}`,
+        ...over,
+      })
+      .returning({ id: schema.events.id });
+    // Two sources that both name the artist must not show the event twice.
+    const rows = ["city-winery", "ticketmaster"].flatMap((sourceId) =>
+      artists.map((name) => ({ eventId: row!.id, sourceId, artistKey: artistKey(name), name })),
+    );
+    if (rows.length) await db.insert(schema.eventArtists).values(rows);
+    return row!.id;
+  }
+  let connie: string;
+  let later: string;
+  let plain: string;
+
+  beforeAll(async () => {
+    await db.insert(schema.user).values({ id: userId, name: "Artists test", email: `${userId}@example.test` });
+    plain = await addEvent("Someone else", 1, []);
+    connie = await addEvent("Connie", 5, [lowCut]);
+    later = await addEvent("Low, much later", 75, [low, "Opener"]);
+    await addEvent("Cancelled", 3, [low], { status: "cancelled" });
+  });
+  afterAll(async () => {
+    await db.delete(schema.events).where(like(schema.events.dedupeKey, `artists-${tag}-%`));
+    await db.delete(schema.user).where(eq(schema.user.id, userId));
+    await db.$client.end();
+  });
+
+  const picks = async (extra: Partial<Parameters<typeof recommendEvents>[1]> = {}) => recommendEvents(db, { userId, near, ...extra });
+
+  it("suggests upcoming artists by the start of any word, beginnings of names first", async () => {
+    expect((await findUpcomingArtists(db, `low${tag}`)).map((a) => a.name)).toEqual([lowCut, low]);
+    expect((await findUpcomingArtists(db, " CUT conn")).map((a) => a.name)).toContain(lowCut);
+    expect(await findUpcomingArtists(db, `ow${tag}`)).toEqual([]);
+    expect(await findUpcomingArtists(db, "%")).toEqual([]);
+    expect(await findUpcomingArtists(db, " ")).toEqual([]);
+  });
+
+  it("recommends by whole name only, beyond the usual 30 days", async () => {
+    await addUserArtist(db, userId, `the ${low.toUpperCase()}`);
+    await addUserArtist(db, userId, low); // the same artist again
+    expect((await getInterestSignals(db, userId)).artists).toEqual([`the ${low.toUpperCase()}`]);
+    const recs = await picks();
+    expect(recs).toMatchObject({ hasInterests: true, filterMatchesInterests: true });
+    expect(recs.events.map((e) => e.id)).toEqual([later]);
+    expect(recs.events[0]!.reasons[0]).toBe(`You like the ${low.toUpperCase()}`);
+  });
+
+  it("obeys the date and category filters", async () => {
+    expect((await picks({ to: new Date(Date.now() + 10 * day) })).events).toEqual([]);
+    expect((await picks({ categoryIds: ["music"] })).events.map((e) => e.id)).toEqual([later]);
+    expect(await picks({ categoryIds: ["sports"] })).toEqual({ hasInterests: true, filterMatchesInterests: false, events: [] });
+  });
+
+  it("ranks artists before picked categories, and forgets removed ones", async () => {
+    await setPickedCategories(db, userId, ["music"]);
+    // These events have no venue, which counts as one venue, so only one other fits beside the artist's.
+    expect((await picks()).events.map((e) => e.id)).toEqual([later, plain]);
+    await removeUserArtist(db, userId, low);
+    expect((await picks()).events.map((e) => e.id)).toEqual([plain, connie]);
+  });
+
+  it("deletes a user's artists with the user", async () => {
+    await addUserArtist(db, userId, low);
+    await db.delete(schema.user).where(eq(schema.user.id, userId));
+    expect(await db.$count(schema.userArtists, eq(schema.userArtists.userId, userId))).toBe(0);
   });
 });
