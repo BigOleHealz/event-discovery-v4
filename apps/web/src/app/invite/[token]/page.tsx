@@ -1,8 +1,9 @@
 import { getRsvp } from "@event-discovery/db";
+import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
-import { Suspense } from "react";
-import { formatPrice } from "@/components/event-format";
+import { cache, Suspense } from "react";
+import { formatPrice, formatWhen, SITE_DESCRIPTION, SITE_TITLE } from "@/components/event-format";
 import { googleConfigured } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { isInAppBrowser } from "@/lib/in-app-browser";
@@ -17,9 +18,36 @@ import {
 import { TOKEN_PATTERN } from "@/lib/invite-links";
 import { getSessionUser } from "@/lib/invite-session";
 import { getInviteByToken, markOpened } from "@/lib/invites";
+import { isLinkPreview } from "@/lib/link-preview";
 import { CopyLinkButton } from "../copy-link";
 import { MUTED } from "../ui";
 import { Accepted, FriendActions } from "./friend-actions";
+
+/** Shared by the page and its metadata, so one request makes one query. */
+const getInvite = cache(async (token: string) => (TOKEN_PATTERN.test(token) ? getInviteByToken(token) : null));
+
+/** What the link shows in a message, before the friend taps it. The sender's name stays on the page itself. */
+export async function generateMetadata({ params }: PageProps<"/invite/[token]">): Promise<Metadata> {
+  const robots = { index: false };
+  const invite = await getInvite((await params).token);
+  if (!invite) return { title: `Invite not found · ${SITE_TITLE}`, robots };
+  const { event } = invite;
+  const name = event?.title ?? invite.eventTitle;
+  const title = name ? `You're invited: ${name}` : `You're invited to ${SITE_TITLE}`;
+  const closed = event ? inviteEventState(event, new Date()) : null;
+  const description = !event
+    ? SITE_DESCRIPTION
+    : closed && closed !== "open"
+      ? CLOSED_EVENT_NOTICE[closed]
+      : [formatWhen(event.startsAt.toISOString(), event.endsAt?.toISOString() ?? null), formatPlace(event)].filter(Boolean).join(" · ");
+  return {
+    title,
+    description,
+    robots,
+    openGraph: { title, description, siteName: SITE_TITLE, type: "website" },
+    twitter: { card: "summary", title, description },
+  };
+}
 
 export default function InvitePage({ params }: PageProps<"/invite/[token]">) {
   return (
@@ -34,7 +62,7 @@ export default function InvitePage({ params }: PageProps<"/invite/[token]">) {
 async function InviteBody({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const user = await getSessionUser();
-  const invite = TOKEN_PATTERN.test(token) ? await getInviteByToken(token) : null;
+  const invite = await getInvite(token);
   if (!invite) {
     return (
       <>
@@ -44,7 +72,7 @@ async function InviteBody({ params }: { params: Promise<{ token: string }> }) {
       </>
     );
   }
-  await markOpened(invite.id, user?.id);
+  if (!isLinkPreview((await headers()).get("user-agent"))) await markOpened(invite.id, user?.id);
 
   const { event } = invite;
   const now = new Date();

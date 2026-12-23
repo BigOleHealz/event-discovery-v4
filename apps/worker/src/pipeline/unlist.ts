@@ -1,4 +1,4 @@
-import { and, type Database, eq, gt, inArray, lte, schema } from "@event-discovery/db";
+import { and, type Database, eq, gt, inArray, lte, schema, sql } from "@event-discovery/db";
 import type { SourceReport } from "./run";
 
 const { events, eventSources } = schema;
@@ -95,4 +95,26 @@ export async function hideUnlisted(
   }
   log(`Hid ${gone.length} events that are no longer listed.`);
   return gone.length;
+}
+
+/**
+ * Hide upcoming shows whose listing now says the venue is closed or privately booked. That is the source's own
+ * word, so unlike an event that is only missing, this needs no wait. A show with any other listing stays.
+ */
+export async function hideClosures(db: Database, sourceId: string, externalIds: string[], now: Date): Promise<number> {
+  const hidden = await db
+    .update(events)
+    .set({ status: "unlisted" })
+    .where(
+      and(
+        eq(events.status, "scheduled"),
+        gt(events.startsAt, now),
+        sql`${events.id} in (
+          select s.event_id from ${eventSources} s group by s.event_id
+          having bool_and(s.source_id = ${sourceId} and s.external_id = any(${sql.param(externalIds)}::text[]))
+        )`,
+      ),
+    )
+    .returning({ id: events.id });
+  return hidden.length;
 }
