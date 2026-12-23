@@ -1,11 +1,13 @@
-import { and, type Database, eq, schema, sql, toPoint } from "@event-discovery/db";
+import { and, type Database, eq, inArray, schema, type SQL, sql, toPoint } from "@event-discovery/db";
 import type { CategoryId } from "@event-discovery/db/categories";
 import type { NormalizedEvent } from "@event-discovery/db/types";
 import { sameStreetAddress } from "../lib/address";
-import { normalizeTitle, titleSimilarity } from "../lib/text";
+import { normalizeTitle } from "../lib/text";
+import { DEFAULT_TZ, hasUnknownTime } from "../lib/time";
 import { distanceKm, type Geocoder, GeocodingUnavailable, inServiceArea } from "./geocode";
+import { MATCH_MINUTES, NEARBY_METERS, pickMatch, SAME_PLACE_METERS } from "./match";
 
-const { events, eventSources, venues } = schema;
+const { events, eventSources, invites, rsvps, venues } = schema;
 
 /**
  * When two sources describe the same event, the lower number owns the shared
@@ -24,10 +26,6 @@ export const SOURCE_PRIORITY: Record<string, number> = {
 };
 const priority = (id: string) => SOURCE_PRIORITY[id] ?? 5;
 
-/** Same event if within this distance and start window, and titles overlap enough. */
-const MATCH_METERS = 250;
-const MATCH_MINUTES = 90;
-const MATCH_TITLE = 0.6;
 /** Don't retry a failed geocode for this long. */
 const GEOCODE_RETRY_MS = 30 * 86_400_000;
 
@@ -116,15 +114,23 @@ export function dedupeKey(e: Pick<NormalizedEvent, "title" | "startsAt">, venue:
 /**
  * Insert or update one event and record where it was seen. Order of matching:
  * 1. this source already reported this externalId → same event;
- * 2. another source has an event within 250 m, ±90 min, with a similar title → same event;
+ * 2. a stored event at the same place and time has a similar title (see match.ts) → same event;
  * 3. otherwise a new event.
+ *
+ * In case 1 the event is also compared with the others, because a corrected title or start time
+ * can show that two stored events are one. Those are combined with `mergeEvents`.
+ *
+ * `liveIds` are all ids this source reported in this run. They tell a second show at the same
+ * venue (both ids still listed) from one show whose id changed (the old id is gone).
  */
 export async function upsertEvent(
   db: Database,
   e: NormalizedEvent & { categoryId: CategoryId },
   venue: ResolvedVenue,
+  liveIds?: ReadonlySet<string>,
 ): Promise<UpsertResult> {
-  return db.transaction(async (tx) => {
+  return db.transaction(async (transaction) => {
+    const tx = transaction as unknown as Database;
     const fields = {
       title: e.title,
       description: e.description ?? null,
@@ -154,24 +160,30 @@ export async function upsertEvent(
 
     let eventId = existing?.eventId;
     let result: UpsertResult = "updated";
-    if (!eventId) {
-      eventId = await findMatch(tx as unknown as Database, e, venue);
+    const match = await findMatch(tx, e, venue, { currentId: eventId, liveIds });
+    if (match) {
+      eventId = eventId ? await mergeEvents(tx, eventId, match) : match;
       result = "merged";
     }
     if (!eventId) {
-      const [row] = await tx
-        .insert(events)
-        .values({ ...fields, dedupeKey: dedupeKey(e, venue) })
-        .onConflictDoNothing({ target: events.dedupeKey })
-        .returning({ id: events.id });
+      const key = dedupeKey(e, venue);
+      const insert = (dedupeKey: string) =>
+        tx.insert(events).values({ ...fields, dedupeKey }).onConflictDoNothing({ target: events.dedupeKey }).returning({ id: events.id });
+      let [row] = await insert(key);
+      if (!row) {
+        const [dup] = await tx.select({ id: events.id, startsAt: events.startsAt }).from(events).where(eq(events.dedupeKey, key));
+        // A rescheduled event keeps the key of its first date, which another showing may now have.
+        if (dup!.startsAt.getTime() === e.startsAt.getTime()) {
+          eventId = dup!.id;
+          result = "merged";
+        } else [row] = await insert(`${key}|${e.sourceId}:${e.externalId}`);
+      }
       if (row) {
         await tx.insert(eventSources).values({ eventId: row.id, ...link });
         return "inserted";
       }
-      const [dup] = await tx.select({ id: events.id }).from(events).where(eq(events.dedupeKey, dedupeKey(e, venue)));
-      eventId = dup!.id;
-      result = "merged";
     }
+    if (!eventId) throw new Error(`could not store "${e.title}" (${e.sourceId} ${e.externalId})`);
 
     await tx
       .insert(eventSources)
@@ -181,13 +193,15 @@ export async function upsertEvent(
         set: { eventId, sourceUrl: link.sourceUrl, raw: link.raw, lastSeenAt: new Date() },
       });
 
-    if (await ownsEvent(tx as unknown as Database, eventId, e.sourceId)) {
-      await tx.update(events).set(fields).where(eq(events.id, eventId));
+    if (await ownsEvent(tx, eventId, e.sourceId)) {
+      const startsAt = hasUnknownTime(e.startsAt) ? knownStart(sql`${events.startsAt}`, sql`${e.startsAt.toISOString()}::timestamptz`) : e.startsAt;
+      await tx.update(events).set({ ...fields, startsAt }).where(eq(events.id, eventId));
     } else {
       // Lower-priority source: only fill what the owner left empty.
       await tx
         .update(events)
         .set({
+          startsAt: knownStart(sql`${e.startsAt.toISOString()}::timestamptz`, sql`${events.startsAt}`),
           description: sql`coalesce(${events.description}, ${fields.description})`,
           endsAt: sql`coalesce(${events.endsAt}, ${fields.endsAt?.toISOString() ?? null}::timestamptz)`,
           url: sql`coalesce(${events.url}, ${fields.url})`,
@@ -202,28 +216,98 @@ export async function upsertEvent(
   });
 }
 
-async function findMatch(db: Database, e: NormalizedEvent, venue: ResolvedVenue): Promise<string | undefined> {
-  const from = new Date(e.startsAt.getTime() - MATCH_MINUTES * 60_000).toISOString();
-  const to = new Date(e.startsAt.getTime() + MATCH_MINUTES * 60_000).toISOString();
-  const rows = await db.execute<{ id: string; title: string; starts_at: string }>(sql`
-    select e.id, e.title, e.starts_at
+const localDay = (at: SQL) => sql`(${at} at time zone ${DEFAULT_TZ}::text)::date`;
+const isMidnight = (at: SQL) => sql`(${at} at time zone ${DEFAULT_TZ}::text)::time = '00:00'`;
+/** `preferred`, unless it only knows the date and `other` has a time on that date (or the other way round). */
+const knownStart = (other: SQL, preferred: SQL) =>
+  sql`case when ${isMidnight(preferred)} and ${localDay(other)} = ${localDay(preferred)} then ${other} else ${preferred} end`;
+
+async function findMatch(
+  db: Database,
+  e: NormalizedEvent,
+  venue: ResolvedVenue,
+  { currentId, liveIds }: { currentId?: string; liveIds?: ReadonlySet<string> },
+): Promise<string | undefined> {
+  const at = sql`${e.startsAt.toISOString()}::timestamptz`;
+  const here = sql`ST_SetSRID(ST_MakePoint(${venue.lng}, ${venue.lat}), 4326)::geography`;
+  const minutes = sql`make_interval(mins => ${MATCH_MINUTES}::int)`;
+  // Two stored events that share a source are two listings there, so never combine those. For an event
+  // not stored yet, this source's own old ids are the exception: a changed id must find its event.
+  const taken = currentId
+    ? sql`s.source_id in (select c.source_id from ${eventSources} c where c.event_id = ${currentId})`
+    : liveIds
+      ? sql`s.source_id = ${e.sourceId} and s.external_id = any(${sql.param([...liveIds])}::text[])`
+      : sql`s.source_id = ${e.sourceId}`;
+  const rows = await db.execute<{ id: string; title: string; starts_at: string; venue_name: string | null; meters: number }>(sql`
+    select e.id, e.title, e.starts_at, v.name as venue_name, ST_Distance(e.location::geography, ${here}) as meters
     from ${events} e
-    where ST_DWithin(e.location::geography, ST_SetSRID(ST_MakePoint(${venue.lng}, ${venue.lat}), 4326)::geography, ${MATCH_METERS})
-      and e.starts_at between ${from}::timestamptz and ${to}::timestamptz
-      and not exists (
-        select 1 from ${eventSources} s where s.event_id = e.id and s.source_id = ${e.sourceId}
+    left join ${venues} v on v.id = e.venue_id
+    where e.starts_at between ${at} - interval '25 hours' and ${at} + interval '25 hours'
+      and (
+        e.starts_at between ${at} - ${minutes} and ${at} + ${minutes}
+        or (${localDay(sql`e.starts_at`)} = ${localDay(at)} and (${isMidnight(sql`e.starts_at`)} or ${isMidnight(at)}))
       )
-    limit 50`);
-  let best: { id: string; score: number } | undefined;
-  for (const r of rows) {
-    const sim = titleSimilarity(e.title, r.title);
-    if (sim < MATCH_TITLE) continue;
-    const minutesOff = Math.abs(new Date(r.starts_at).getTime() - e.startsAt.getTime()) / 60_000;
-    const score = sim - minutesOff / (MATCH_MINUTES * 10);
-    if (!best || score > best.score) best = { id: r.id, score };
-  }
-  return best?.id;
+      and ST_DWithin(e.location::geography, ${here}, ${NEARBY_METERS})
+      and (ST_DWithin(e.location::geography, ${here}, ${SAME_PLACE_METERS}) or v.name is not null)
+      and e.id is distinct from ${currentId ?? null}::uuid
+      and not exists (select 1 from ${eventSources} s where s.event_id = e.id and ${taken})`);
+  return pickMatch(
+    { title: e.title, startsAt: e.startsAt, venueName: e.venue.name },
+    rows.map((r) => ({ id: r.id, title: r.title, startsAt: new Date(r.starts_at), venueName: r.venue_name, meters: r.meters })),
+  );
 }
+
+/**
+ * Combine two stored events that turned out to be the same one, and return the id that stays.
+ * The one people have used (RSVPs, invites) stays, so shared links keep working; otherwise the older.
+ * RSVPs, invites and source links move over before the other is deleted.
+ */
+export async function mergeEvents(db: Database, a: string, b: string): Promise<string> {
+  const rows = await db.execute<{ id: string }>(sql`
+    select e.id from ${events} e
+    where e.id in (${a}, ${b})
+    order by (select count(*) from ${rsvps} r where r.event_id = e.id) + (select count(*) from ${invites} i where i.event_id = e.id) desc,
+      e.created_at, e.id
+    for update of e`);
+  const keep = rows[0]!.id;
+  const drop = rows[1]!.id;
+
+  const links = await db
+    .select({ eventId: eventSources.eventId, sourceId: eventSources.sourceId, firstSeenAt: eventSources.firstSeenAt })
+    .from(eventSources)
+    .where(inArray(eventSources.eventId, [keep, drop]));
+  const owner = links.sort(byPriority)[0]?.eventId ?? keep;
+  const other = owner === keep ? drop : keep;
+  await db.execute(sql`
+    update ${events} k set
+      title = o.title, category_id = o.category_id, venue_id = o.venue_id, location = o.location, status = o.status,
+      starts_at = ${knownStart(sql`x.starts_at`, sql`o.starts_at`)},
+      description = coalesce(o.description, x.description),
+      ends_at = coalesce(o.ends_at, x.ends_at),
+      url = coalesce(o.url, x.url),
+      image_url = coalesce(o.image_url, x.image_url),
+      price_min = coalesce(o.price_min, x.price_min),
+      price_max = coalesce(o.price_max, x.price_max),
+      currency = coalesce(o.currency, x.currency),
+      updated_at = now()
+    from ${events} o, ${events} x
+    where k.id = ${keep} and o.id = ${owner} and x.id = ${other}`);
+
+  // Someone may have answered on both: "going" wins over "interested", and an invite stays credited.
+  await db.execute(sql`
+    insert into ${rsvps} as r (user_id, event_id, status, invite_id, created_at, updated_at)
+    select user_id, ${keep}::uuid, status, invite_id, created_at, updated_at from ${rsvps} where event_id = ${drop}
+    on conflict (user_id, event_id) do update set
+      status = case when 'going' in (r.status, excluded.status) then 'going'::rsvp_status else r.status end,
+      invite_id = coalesce(r.invite_id, excluded.invite_id)`);
+  await db.update(invites).set({ eventId: keep }).where(eq(invites.eventId, drop));
+  await db.update(eventSources).set({ eventId: keep }).where(eq(eventSources.eventId, drop));
+  await db.delete(events).where(eq(events.id, drop));
+  return keep;
+}
+
+const byPriority = (a: { sourceId: string; firstSeenAt: Date }, b: { sourceId: string; firstSeenAt: Date }) =>
+  priority(a.sourceId) - priority(b.sourceId) || a.firstSeenAt.getTime() - b.firstSeenAt.getTime();
 
 /** The linked source with the best priority (earliest seen on a tie) owns the event's fields. */
 async function ownsEvent(db: Database, eventId: string, sourceId: string): Promise<boolean> {
@@ -231,8 +315,7 @@ async function ownsEvent(db: Database, eventId: string, sourceId: string): Promi
     .select({ sourceId: eventSources.sourceId, firstSeenAt: eventSources.firstSeenAt })
     .from(eventSources)
     .where(eq(eventSources.eventId, eventId));
-  links.sort((a, b) => priority(a.sourceId) - priority(b.sourceId) || a.firstSeenAt.getTime() - b.firstSeenAt.getTime());
-  return links[0]?.sourceId === sourceId;
+  return links.sort(byPriority)[0]?.sourceId === sourceId;
 }
 
 /**

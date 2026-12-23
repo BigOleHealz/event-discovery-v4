@@ -76,6 +76,9 @@ export async function runSource(adapter: SourceAdapter, source: SourceRow, opts:
     report.llmCategorized = llm.size;
     const ready = categorized.map((e) => ({ ...e, categoryId: (e.categoryId ?? llm.get(e.externalId) ?? "other") as CategoryId }));
 
+    // In order of time, so an early show is matched before the late one (see pickMatch).
+    ready.sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
+    const liveIds = new Set(ready.map((e) => e.externalId));
     for (const e of ready) {
       if (opts.dryRun || !opts.db || !opts.resolveVenue) {
         log(`${e.startsAt.toISOString()} ${e.categoryId.padEnd(16)} ${e.title} @ ${e.venue.name}`);
@@ -86,7 +89,7 @@ export async function runSource(adapter: SourceAdapter, source: SourceRow, opts:
         report.noLocation++;
         continue;
       }
-      report[await upsertEvent(opts.db, e, venue)]++;
+      report[await upsertEvent(opts.db, e, venue, liveIds)]++;
     }
 
     if (batch.length === 0) {

@@ -77,3 +77,8 @@ export function parseUsDateTime(date: string, time: string | undefined, tz = DEF
   }
   return zonedTimeToUtc(year, Number(dm[1]), Number(dm[2]), h, mi, tz);
 }
+
+/** Midnight here is how sources without a time of day ("time to be announced") are stored. */
+export function hasUnknownTime(at: Date, tz = DEFAULT_TZ): boolean {
+  return (at.getTime() / 60_000 + tzOffsetMinutes(at, tz)) % 1440 === 0;
+}

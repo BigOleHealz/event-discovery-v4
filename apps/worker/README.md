@@ -55,8 +55,13 @@ patterns, venue list, search radius) can be overridden per deploy through `sourc
    (Google Geocoding, results more than 60 km from City Hall are rejected), and a failed lookup isn't
    retried for 30 days. Events with no coordinates are skipped. A run stops looking places up after
    `GEOCODE_MAX_PER_RUN` (200) or when Google's daily limit is reached, and the next run carries on.
-5. **Dedupe and upsert** (`src/pipeline/store.ts`): same `(source, externalId)` → update; otherwise an
-   event from another source within 250 m and 90 minutes with a similar title → merge; otherwise insert.
+5. **Dedupe and upsert** (`src/pipeline/store.ts`, rules in `src/pipeline/match.ts`): same
+   `(source, externalId)` → update; otherwise an event from another source at the same place (250 m, or the
+   same venue name within 2 km), within 60 minutes and with a similar title → merge; otherwise insert.
+   A start at midnight means the time isn't known, so only the date has to match. When a listing could be
+   either the early or the late show, it isn't merged until a later run makes it clear. If an update shows
+   that two stored events are one, they are combined: RSVPs, invites and source links move to the one people
+   have used most, and the other is deleted.
    When sources overlap, the higher-priority one owns the fields (Ticketmaster, then venue sites, then
    city and library feeds) and the others only fill gaps.
 
