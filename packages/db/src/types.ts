@@ -154,3 +154,6 @@ export const MAX_ARTIST_NAME = 80;
 export type UpcomingArtist = { name: string; nextStartsAt: string };
 
 export type RsvpStatus = "going" | "interested";
+
+/** An event the user answered, for their own list. */
+export type RsvpEvent = EventSummary & Pick<EventDetails, "venueAddress" | "status"> & { rsvp: RsvpStatus };
