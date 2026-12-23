@@ -4,6 +4,7 @@ import {
   AdvancedMarker,
   APIProvider,
   Map,
+  useApiLoadingStatus,
   useMap,
   type MapEvent as GoogleMapEvent,
 } from "@vis.gl/react-google-maps";
@@ -23,6 +24,7 @@ import {
   type Filters,
   type Point,
 } from "@/lib/filters";
+import { COVERED_AREA, isCovered } from "@/lib/coverage";
 import { eventIdFromPath, leaveEventPath, showEventPath } from "@/lib/event-path";
 import { PLACE_MESSAGES, searchPlace } from "@/lib/places";
 import { latBelow, MAP_BOTTOM_PX, NEXT_SNAP, SNAP_CLASS, snapHeights, TOP_BAR_PX, type Snap } from "@/lib/sheet";
@@ -33,18 +35,22 @@ import { eventTitle, formatCount, SITE_TITLE } from "./event-format";
 import { EventList } from "./event-list";
 import { FiltersPanel } from "./filters-panel";
 import { FiltersScreen } from "./filters-screen";
-import { ForYou } from "./for-you";
+import { FOR_YOU_URL, ForYou } from "./for-you";
+import { MapBoundary } from "./map-boundary";
 import { SearchBox } from "./search-box";
 import { TopBar } from "./top-bar";
 import { useIsPhone } from "./use-is-phone";
+import { useOnline } from "./use-online";
 import { useSheet } from "./use-sheet";
 import { FOR_YOU_RADIUS_KM } from "@/lib/personal";
 
-/** Philadelphia City Hall: used until the browser shares a location. */
-export const DEFAULT_CENTER: Point = { lat: 39.9526, lng: -75.1652 };
+/** Used until the browser shares a location. */
+const DEFAULT_CENTER: Point = COVERED_AREA.center;
 const DEFAULT_ZOOM = 13;
 /** Without a map there are no bounds, so list events this far around the centre. */
 const LIST_ONLY_RADIUS_KM = milesToKm(10);
+/** Roughly what a phone shows at `DEFAULT_ZOOM`, searched while the map is still loading. */
+const STARTING_RADIUS_KM = 4;
 
 const API_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ?? "";
 const MAP_ID = process.env.NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID || "DEMO_MAP_ID";
@@ -65,7 +71,7 @@ const EMPTY_ACTION =
 type Center = { point: Point; label: string; /** Bumps whenever the map should move to `point`. */ moveId: number };
 
 function Discovery({
-  mapEnabled,
+  mapEnabled: hasMapKey,
   account,
   initialEvent,
 }: {
@@ -74,13 +80,26 @@ function Discovery({
   initialEvent?: EventDetails;
 }) {
   const isPhone = useIsPhone();
+  const [mapBroken, setMapBroken] = useState(false);
+  const onMapBroken = useCallback(() => setMapBroken(true), []);
+  const mapFailed = useApiLoadingStatus() === "FAILED" || mapBroken;
+  /** Without a working map everything else carries on, searching around the centre. */
+  const mapEnabled = hasMapKey && !mapFailed;
+  // Google calls this global when it refuses the key.
+  useEffect(() => {
+    const w = window as Window & { gm_authFailure?: () => void };
+    w.gm_authFailure = onMapBroken;
+    return () => {
+      delete w.gm_authFailure;
+    };
+  }, [onMapBroken]);
   const { snap, setSnap, sheetRef, scrollRef, headerProps } = useSheet(isPhone);
   const listScroll = useRef(0);
   const [notice, setNotice] = useState<string | null>(null);
   const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
   /** The keyword search in effect; `id` changes with every search, so the map moves again for a repeated one. */
   const [search, setSearch] = useState({ keywords: "", id: 0 });
-  const [center, setCenter] = useState<Center>({ point: DEFAULT_CENTER, label: "Philadelphia (default)", moveId: 0 });
+  const [center, setCenter] = useState<Center>({ point: DEFAULT_CENTER, label: `central ${COVERED_AREA.name}`, moveId: 0 });
   const [bounds, setBounds] = useState<BBox | null>(null);
   /** The list's area while an event is open, so the list is unchanged on the way back. */
   const [heldBounds, setHeldBounds] = useState<BBox | null>(null);
@@ -114,15 +133,24 @@ function Discovery({
   /** Bumped after an RSVP so "For you" re-ranks with the new signal. */
   const [rsvpVersion, setRsvpVersion] = useState(0);
 
-  const locateUser = useCallback((onFail?: () => void) => {
+  // Back from signing in on "For you". Read here, not while rendering, because the page is prerendered.
+  useEffect(() => {
+    if (window.location.pathname + window.location.search !== FOR_YOU_URL) return;
+    window.history.replaceState(null, "", "/");
+    void (async () => setTab("for-you"))();
+  }, []);
+
+  /** `onRequest` is true when the visitor asked for it, rather than the page on opening. */
+  const locateUser = useCallback((onRequest: boolean, onFail?: () => void) => {
     if (!("geolocation" in navigator)) return onFail?.();
     navigator.geolocation.getCurrentPosition(
-      (pos) =>
-        setCenter((c) => ({
-          point: { lat: pos.coords.latitude, lng: pos.coords.longitude },
-          label: "your location",
-          moveId: c.moveId + 1,
-        })),
+      (pos) => {
+        const point = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        if (!onRequest && !isCovered(point)) {
+          return setNotice(`We only have events around ${COVERED_AREA.name} so far, so we're showing you those.`);
+        }
+        setCenter((c) => ({ point, label: "your location", moveId: c.moveId + 1 }));
+      },
       () => {
         // Denied or unavailable: stay where we are.
         onFail?.();
@@ -134,18 +162,18 @@ function Discovery({
   // Ask once on load. If the user declines, the default centre stays. A shared event stays in view instead.
   const startedOnEvent = useRef(Boolean(initialEvent));
   useEffect(() => {
-    if (!startedOnEvent.current) locateUser();
+    if (!startedOnEvent.current) locateUser(false);
   }, [locateUser]);
 
   /** Same, but on request, so say so when it doesn't work. */
   const goToMyLocation = useCallback(() => {
     setNotice(null);
-    locateUser(() => setNotice("Can't get your location. Check that it's allowed for this site."));
+    locateUser(true, () => setNotice("Can't get your location. Check that it's allowed for this site."));
   }, [locateUser]);
 
   useEffect(() => {
     if (!notice) return;
-    const t = setTimeout(() => setNotice(null), 6000);
+    const t = setTimeout(() => setNotice(null), Math.max(6000, notice.length * 110));
     return () => clearTimeout(t);
   }, [notice]);
 
@@ -187,9 +215,9 @@ function Discovery({
   const queryBounds = search.keywords
     ? EVERYWHERE
     : mapEnabled
-      ? (heldBounds ?? bounds)
+      ? (heldBounds ?? bounds ?? bboxAround(center.point, STARTING_RADIUS_KM))
       : bboxAround(center.point, filters.radiusKm ?? LIST_ONLY_RADIUS_KM);
-  const { events, total, loading, error } = useEvents(queryBounds, filters, center.point, search.keywords);
+  const { events, total, loading, error, retry } = useEvents(queryBounds, filters, center.point, search.keywords);
   /** Where a keyword search's results are, for the map to show. */
   const found = useMemo(() => {
     const bbox = search.keywords && !loading && !error ? bboxOf(events) : null;
@@ -336,6 +364,17 @@ function Discovery({
         </button>
       </div>
     </>
+  ) : !isCovered(middleOf(queryBounds)) ? (
+    <>
+      <p>We only have events around {COVERED_AREA.name} so far.</p>
+      <button
+        type="button"
+        className={`${EMPTY_ACTION} mt-3`}
+        onClick={() => setCenter((c) => ({ point: DEFAULT_CENTER, label: `central ${COVERED_AREA.name}`, moveId: c.moveId + 1 }))}
+      >
+        Show {COVERED_AREA.name}
+      </button>
+    </>
   ) : undefined;
 
   const filtersPanel = (fullScreen: boolean) => (
@@ -391,7 +430,7 @@ function Discovery({
         data-snap={snap}
         className={`${SNAP_CLASS[snap]} absolute inset-x-0 bottom-0 z-10 flex flex-col rounded-t-2xl bg-white shadow-[0_-2px_12px_rgba(0,0,0,0.2)] transition-[height] duration-300 ease-out motion-reduce:transition-none md:static md:h-full md:w-96 md:shrink-0 md:rounded-none md:border-r md:shadow-none md:transition-none dark:bg-neutral-900`}
       >
-        {mapEnabled && snap !== "full" && (
+        {snap !== "full" && (
           <button
             type="button"
             onClick={goToMyLocation}
@@ -503,7 +542,7 @@ function Discovery({
               />
             </div>
             {!venue && tab === "all" && (
-              <EventList events={events} total={total} loading={loading} error={error} selectedId={null} onSelect={openEvent} empty={noMatches} />
+              <EventList events={events} total={total} loading={loading} error={error} onRetry={retry} selectedId={null} onSelect={openEvent} empty={noMatches} />
             )}
           </div>
         </div>
@@ -511,21 +550,44 @@ function Discovery({
 
       {/* On phones the map stops at the lowered sheet, so Google's logo and terms are never hidden for good. */}
       <div className="absolute inset-x-0 top-0 bottom-[calc(64px+env(safe-area-inset-bottom))] md:relative md:inset-auto md:min-h-0 md:flex-1">
-        {mapEnabled ? (
-          <MapView
-            groups={groups}
-            selectedId={eventId}
-            selectedVenueKey={eventId ? null : (venue?.key ?? null)}
-            onSelectEvent={openEventFromPin}
-            onSelectVenue={selectVenue}
-            center={center}
-            found={found}
-            radiusKm={filters.radiusKm}
-            onBounds={onMapIdle}
-            phoneSnap={isPhone ? snap : null}
-          />
-        ) : (
-          <NoKeyNotice />
+        {/* Always here, because removing a broken map can throw too, and only a boundary that stays can catch that. */}
+        <MapBoundary onError={onMapBroken}>
+          {mapEnabled && (
+            <>
+              {!bounds && (
+                <p className="absolute inset-x-0 top-36 text-center text-sm text-neutral-600 md:top-1/2 dark:text-neutral-400">
+                  Loading the map…
+                </p>
+              )}
+              <MapView
+                groups={groups}
+                selectedId={eventId}
+                selectedVenueKey={eventId ? null : (venue?.key ?? null)}
+                onSelectEvent={openEventFromPin}
+                onSelectVenue={selectVenue}
+                center={center}
+                found={found}
+                radiusKm={filters.radiusKm}
+                onBounds={onMapIdle}
+                phoneSnap={isPhone ? snap : null}
+              />
+            </>
+          )}
+        </MapBoundary>
+        {!mapEnabled && (
+          <NoMapNotice>
+            {hasMapKey ? (
+              <>
+                The map isn&apos;t available right now. The list still works, and shows events within{" "}
+                {formatMiles(filters.radiusKm ?? LIST_ONLY_RADIUS_KM)} of {center.label}.
+              </>
+            ) : (
+              <>
+                Set <code>NEXT_PUBLIC_GOOGLE_MAPS_API_KEY</code> in <code>.env</code> to see the map. Filters and the event
+                list still work, showing events within {formatMiles(filters.radiusKm ?? LIST_ONLY_RADIUS_KM)} of {center.label}.
+              </>
+            )}
+          </NoMapNotice>
         )}
       </div>
     </div>
@@ -540,10 +602,13 @@ function useEvents(bounds: BBox | null, filters: Filters, center: Point, keyword
     total: 0,
     error: null,
   });
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => setAttempt((n) => n + 1), []);
+  useOnline(result.error ? retry : null);
   // The centre only matters to the query when a distance filter is on.
   const nearLat = filters.radiusKm === null ? null : center.lat;
   const nearLng = filters.radiusKm === null ? null : center.lng;
-  const key = bounds ? JSON.stringify([bounds, filters, nearLat, nearLng, keywords]) : "";
+  const key = bounds ? JSON.stringify([bounds, filters, nearLat, nearLng, keywords, attempt]) : "";
 
   useEffect(() => {
     if (!bounds) return;
@@ -558,20 +623,25 @@ function useEvents(bounds: BBox | null, filters: Filters, center: Point, keyword
     });
     fetch(`/api/events?${query}`, { signal: ctrl.signal })
       .then(async (res) => {
-        if (!res.ok) throw new Error(`Event search failed (${res.status})`);
+        if (!res.ok) throw new Error(String(res.status));
         return (await res.json()) as EventSearchResult;
       })
       .then(({ events, total }) => setResult({ key, events, total, error: null }))
-      .catch((e: unknown) => {
+      .catch(() => {
         if (ctrl.signal.aborted) return;
-        setResult((r) => ({ ...r, key, error: e instanceof Error ? e.message : String(e) }));
+        // The old events would look like matches for a search that never ran.
+        setResult({ key, events: [], total: 0, error: "Couldn't load events. Check your connection and try again." });
       });
     return () => ctrl.abort();
     // `key` encodes every input; the objects themselves change identity too often to list.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
-  return { events: result.events, total: result.total, loading: key !== result.key, error: result.error };
+  return { events: result.events, total: result.total, loading: key !== result.key, error: key === result.key ? result.error : null, retry };
+}
+
+function middleOf([west, south, east, north]: BBox): Point {
+  return { lat: (south + north) / 2, lng: (west + east) / 2 };
 }
 
 /** Map positions that must outlive the map itself. */
@@ -805,12 +875,11 @@ function Legend() {
   );
 }
 
-function NoKeyNotice() {
+function NoMapNotice({ children }: { children: ReactNode }) {
   return (
     <div className="flex h-full justify-center bg-neutral-100 p-4 pt-36 md:items-center md:p-6 dark:bg-neutral-800">
       <p className="h-fit max-w-sm rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-        Set <code>NEXT_PUBLIC_GOOGLE_MAPS_API_KEY</code> in <code>.env</code> to see the map. Filters and the event list
-        still work, showing events within {formatMiles(LIST_ONLY_RADIUS_KM)} of Philadelphia.
+        {children}
       </p>
     </div>
   );

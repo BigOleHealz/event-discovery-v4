@@ -2,10 +2,9 @@
 
 import type { RsvpStatus } from "@event-discovery/db/types";
 import { useEffect, useEffectEvent, useState } from "react";
-import { authClient } from "@/lib/auth-client";
 import { eventPath } from "@/lib/event-path";
-import { isInAppBrowser } from "@/lib/in-app-browser";
 import { rememberRsvp, takePendingRsvp } from "@/lib/pending-rsvp";
+import { signInWithGoogle } from "@/lib/sign-in";
 
 type State = { loaded: boolean; signedIn: boolean; status: RsvpStatus | null; busy: boolean; error: string | null };
 
@@ -15,6 +14,9 @@ type State = { loaded: boolean; signedIn: boolean; status: RsvpStatus | null; bu
  */
 export function useRsvp(eventId: string, onChange?: () => void) {
   const [state, setState] = useState<State>({ loaded: false, signedIn: false, status: null, busy: false, error: null });
+
+  /** Bumped to check again after a failed check. */
+  const [attempt, setAttempt] = useState(0);
 
   const savePending = useEffectEvent((next: RsvpStatus, prev: RsvpStatus | null) => save(next, prev));
 
@@ -36,7 +38,7 @@ export function useRsvp(eventId: string, onChange?: () => void) {
         if (!ctrl.signal.aborted) setState((s) => ({ ...s, error: "Couldn't check whether you're going." }));
       });
     return () => ctrl.abort();
-  }, [eventId]);
+  }, [eventId, attempt]);
 
   // Going back from Google can restore this page exactly as it was left, with the button still waiting.
   useEffect(() => {
@@ -50,22 +52,12 @@ export function useRsvp(eventId: string, onChange?: () => void) {
   }, [eventId]);
 
   async function signIn(answer: RsvpStatus) {
-    if (isInAppBrowser(navigator.userAgent)) {
-      setState((s) => ({
-        ...s,
-        error: "Open this page in Safari or Chrome to sign in. Google doesn't allow it inside other apps.",
-      }));
-      return;
-    }
     setState((s) => ({ ...s, busy: true, error: null }));
     rememberRsvp(eventId, answer);
-    const res = await authClient.signIn
-      .social({ provider: "google", callbackURL: eventPath(eventId) })
-      .catch(() => ({ error: true }));
-    if (res.error) {
-      takePendingRsvp(eventId);
-      setState((s) => ({ ...s, busy: false, error: "Sign-in isn't available right now." }));
-    }
+    const error = await signInWithGoogle(eventPath(eventId));
+    if (!error) return; // on the way to Google
+    takePendingRsvp(eventId);
+    setState((s) => ({ ...s, busy: false, error }));
   }
 
   async function save(next: RsvpStatus | null, prev: RsvpStatus | null) {
@@ -89,5 +81,12 @@ export function useRsvp(eventId: string, onChange?: () => void) {
     return save(state.status === value ? null : value, state.status);
   }
 
-  return { status: state.status, disabled: !state.loaded || state.busy, error: state.error, toggle };
+  function checkAgain() {
+    setState((s) => ({ ...s, error: null }));
+    setAttempt((n) => n + 1);
+  }
+  /** Offered when the first check failed, because the buttons stay off until it works. */
+  const retry = state.error && !state.loaded ? checkAgain : null;
+
+  return { retry, status: state.status, disabled: !state.loaded || state.busy, error: state.error, toggle };
 }
