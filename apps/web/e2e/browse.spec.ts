@@ -1,4 +1,4 @@
-import type { Locator } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { detail, expect, expectNoSidewaysScroll, openFromList, ORCHESTRA, row, rows, STANDUP, test } from "./helpers";
 
 /** Not in the middle of its animation. */
@@ -56,6 +56,31 @@ test("searching by words finds events, and says when nothing matches", async ({ 
   await page.getByRole("button", { name: "Clear search" }).click();
   await expect(row(page, STANDUP)).toBeVisible();
 });
+
+for (const [name, search] of [
+  ["kept", (page: Page) => page.getByRole("button", { name: "Find events: symphony" }).click()],
+  ["searched for when Enter came early too", null],
+] as const) {
+  test(`words typed before the page has finished loading are ${name}`, async ({ page }) => {
+    let load = () => {};
+    const held = new Promise<void>((resolve) => (load = resolve));
+    await page.route("**/_next/static/**/*.js", async (route) => {
+      await held;
+      await route.continue().catch(() => {}); // the page may have been left by now
+    });
+    await page.goto("/", { waitUntil: "commit" });
+    const box = page.getByRole("searchbox", { name: "Search events or places" });
+    await expect(box).toHaveCount(1); // until its styles arrive, the page also shows the box meant for computers
+    await box.fill("symphony");
+    if (!search) await box.press("Enter", { noWaitAfter: true });
+    load();
+    await search?.(page);
+    await expect(row(page, ORCHESTRA)).toBeVisible();
+    await expect(row(page, STANDUP)).toHaveCount(0);
+    await expect(box).toHaveValue("symphony");
+    await expect(page).toHaveURL("/");
+  });
+}
 
 test("an event opens at its own address, and Back returns to the list", async ({ page }) => {
   await openFromList(page, STANDUP);
