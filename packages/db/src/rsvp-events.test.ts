@@ -12,13 +12,14 @@ describe.skipIf(!process.env.DATABASE_URL)("findRsvpEvents", () => {
   const db = createDb(process.env.DATABASE_URL!);
   const tag = crypto.randomUUID();
   const [me, friend] = [`me-${tag}`, `friend-${tag}`];
+  // Far from the places other test files search, since they run at the same time.
   const ids: string[] = [];
 
   async function addEvent(title: string, startHours: number, over: Partial<typeof schema.events.$inferInsert> = {}) {
     const startsAt = new Date(Date.now() + startHours * HOUR);
     const [row] = await db
       .insert(schema.events)
-      .values({ title, categoryId: "music", startsAt, location: toPoint(-41, 31) as never, dedupeKey: `${tag}-${title}`, ...over })
+      .values({ title, categoryId: "music", startsAt, location: toPoint(-30, -30) as never, dedupeKey: `${tag}-${title}`, ...over })
       .returning({ id: schema.events.id });
     ids.push(row!.id);
     return row!.id;
