@@ -5,8 +5,8 @@ import type { AdapterContext, SourceAdapter, SourceRow } from "../adapters/types
 import { SourceSkipped } from "../adapters/types";
 import { categorizeByRules, categorizeWithLlm } from "./categorize";
 import { isClosure, tidyTitle } from "./listing";
-import type { VenueResolver } from "./store";
-import { upsertEvent } from "./store";
+import { type ResolvedVenue, upsertEvent, type VenueResolver } from "./store";
+import { refreshUnchanged } from "./unchanged";
 import { hideClosures } from "./unlist";
 
 export type SourceReport = {
@@ -29,6 +29,8 @@ export type SourceReport = {
   seenIds: Set<string>;
   /** `sourceUrl` prefixes this run could not read in full; "" is the whole source. */
   unread: string[];
+  /** Part of `ms` spent finding venues and writing to the database. */
+  savingMs: number;
   ms: number;
 };
 
@@ -44,7 +46,7 @@ export async function runSource(adapter: SourceAdapter, source: SourceRow, opts:
   const started = Date.now();
   const report: SourceReport = {
     sourceId: source.id, status: "ok", fetched: 0, invalid: 0, outOfWindow: 0, noLocation: 0,
-    inserted: 0, updated: 0, merged: 0, llmCategorized: 0, emptyVenues: [], unlisted: 0, seenIds: new Set(), unread: [], ms: 0,
+    inserted: 0, updated: 0, merged: 0, llmCategorized: 0, emptyVenues: [], unlisted: 0, seenIds: new Set(), unread: [], savingMs: 0, ms: 0,
   };
   const log = (m: string) => opts.ctx.log(`[${source.id}] ${m}`);
   const ctx: AdapterContext = {
@@ -103,6 +105,8 @@ export async function runSource(adapter: SourceAdapter, source: SourceRow, opts:
     // In order of time, so an early show is matched before the late one (see pickMatch).
     ready.sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
     const liveIds = new Set(ready.map((e) => e.externalId));
+    const saving = Date.now();
+    const placed: { e: (typeof ready)[number]; venue: ResolvedVenue }[] = [];
     for (const e of ready) {
       if (opts.dryRun || !opts.db || !opts.resolveVenue) {
         log(`${e.startsAt.toISOString()} ${e.categoryId.padEnd(16)} ${e.title} @ ${e.venue.name}`);
@@ -113,7 +117,17 @@ export async function runSource(adapter: SourceAdapter, source: SourceRow, opts:
         report.noLocation++;
         continue;
       }
-      report[await upsertEvent(opts.db, e, venue, liveIds)]++;
+      placed.push({ e, venue });
+    }
+    if (opts.db && placed.length) {
+      // Most listings are the same every day. Only the others need the queries of a full upsert.
+      const unchanged = await refreshUnchanged(opts.db, source.id, placed);
+      report.updated += unchanged.size;
+      for (const { e, venue } of placed) {
+        if (!unchanged.has(e.externalId)) report[await upsertEvent(opts.db, e, venue, liveIds)]++;
+      }
+      report.savingMs = Date.now() - saving;
+      log(`saved ${placed.length} events in ${Math.round(report.savingMs / 1000)} s, ${unchanged.size} of them unchanged`);
     }
 
     if (batch.length === 0) {

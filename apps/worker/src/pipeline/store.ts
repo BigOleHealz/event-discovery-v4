@@ -113,6 +113,30 @@ export function dedupeKey(e: Pick<NormalizedEvent, "title" | "startsAt">, venue:
   return `${venue.lat.toFixed(3)},${venue.lng.toFixed(3)}|${minute}|${normalizeTitle(e.title)}`;
 }
 
+/** What an event's row holds when this listing owns it. */
+export const eventFields = (e: NormalizedEvent & { categoryId: CategoryId }, venue: ResolvedVenue) => ({
+  title: e.title,
+  description: e.description ?? null,
+  categoryId: e.categoryId,
+  startsAt: e.startsAt,
+  endsAt: e.endsAt ?? null,
+  venueId: venue.id,
+  location: toPoint(venue.lng, venue.lat) as never,
+  url: e.url ?? e.sourceUrl ?? null,
+  imageUrl: e.imageUrl ?? null,
+  priceMin: e.priceMin != null ? String(e.priceMin) : null,
+  priceMax: e.priceMax != null ? String(e.priceMax) : null,
+  currency: e.currency ?? (e.priceMin != null ? "USD" : null),
+  status: e.status ?? "scheduled",
+});
+
+export const sourceLink = (e: NormalizedEvent) => ({
+  sourceId: e.sourceId,
+  externalId: e.externalId,
+  sourceUrl: e.sourceUrl ?? e.url ?? null,
+  raw: (e.raw ?? null) as never,
+});
+
 /**
  * Insert or update one event and record where it was seen. Order of matching:
  * 1. this source already reported this externalId → same event;
@@ -133,27 +157,8 @@ export async function upsertEvent(
 ): Promise<UpsertResult> {
   return db.transaction(async (transaction) => {
     const tx = transaction as unknown as Database;
-    const fields = {
-      title: e.title,
-      description: e.description ?? null,
-      categoryId: e.categoryId,
-      startsAt: e.startsAt,
-      endsAt: e.endsAt ?? null,
-      venueId: venue.id,
-      location: toPoint(venue.lng, venue.lat) as never,
-      url: e.url ?? e.sourceUrl ?? null,
-      imageUrl: e.imageUrl ?? null,
-      priceMin: e.priceMin != null ? String(e.priceMin) : null,
-      priceMax: e.priceMax != null ? String(e.priceMax) : null,
-      currency: e.currency ?? (e.priceMin != null ? "USD" : null),
-      status: e.status ?? "scheduled",
-    };
-    const link = {
-      sourceId: e.sourceId,
-      externalId: e.externalId,
-      sourceUrl: e.sourceUrl ?? e.url ?? null,
-      raw: (e.raw ?? null) as never,
-    };
+    const fields = eventFields(e, venue);
+    const link = sourceLink(e);
 
     const [existing] = await tx
       .select({ eventId: eventSources.eventId })
@@ -237,6 +242,18 @@ const isMidnight = (at: SQL) => sql`(${at} at time zone ${DEFAULT_TZ}::text)::ti
 const knownStart = (other: SQL, preferred: SQL) =>
   sql`case when ${isMidnight(preferred)} and ${localDay(other)} = ${localDay(preferred)} then ${other} else ${preferred} end`;
 
+/** Stored events `e` (with venue `v`) close enough to be the same event, before titles are compared by `pickMatch`. */
+export function sameTimeAndPlace(at: SQL, here: SQL): SQL {
+  const minutes = sql`make_interval(mins => ${MATCH_MINUTES}::int)`;
+  return sql`e.starts_at between ${at} - interval '25 hours' and ${at} + interval '25 hours'
+      and (
+        e.starts_at between ${at} - ${minutes} and ${at} + ${minutes}
+        or (${localDay(sql`e.starts_at`)} = ${localDay(at)} and (${isMidnight(sql`e.starts_at`)} or ${isMidnight(at)}))
+      )
+      and ST_DWithin(e.location::geography, ${here}, ${NEARBY_METERS})
+      and (ST_DWithin(e.location::geography, ${here}, ${SAME_PLACE_METERS}) or v.name is not null)`;
+}
+
 async function findMatch(
   db: Database,
   e: NormalizedEvent,
@@ -245,7 +262,6 @@ async function findMatch(
 ): Promise<string | undefined> {
   const at = sql`${e.startsAt.toISOString()}::timestamptz`;
   const here = sql`ST_SetSRID(ST_MakePoint(${venue.lng}, ${venue.lat}), 4326)::geography`;
-  const minutes = sql`make_interval(mins => ${MATCH_MINUTES}::int)`;
   // Two stored events that share a source are two listings there, so never combine those. For an event
   // not stored yet, this source's own old ids are the exception: a changed id must find its event.
   const taken = currentId
@@ -257,13 +273,7 @@ async function findMatch(
     select e.id, e.title, e.starts_at, v.name as venue_name, ST_Distance(e.location::geography, ${here}) as meters
     from ${events} e
     left join ${venues} v on v.id = e.venue_id
-    where e.starts_at between ${at} - interval '25 hours' and ${at} + interval '25 hours'
-      and (
-        e.starts_at between ${at} - ${minutes} and ${at} + ${minutes}
-        or (${localDay(sql`e.starts_at`)} = ${localDay(at)} and (${isMidnight(sql`e.starts_at`)} or ${isMidnight(at)}))
-      )
-      and ST_DWithin(e.location::geography, ${here}, ${NEARBY_METERS})
-      and (ST_DWithin(e.location::geography, ${here}, ${SAME_PLACE_METERS}) or v.name is not null)
+    where ${sameTimeAndPlace(at, here)}
       and e.id is distinct from ${currentId ?? null}::uuid
       and not exists (select 1 from ${eventSources} s where s.event_id = e.id and ${taken})`);
   return pickMatch(
@@ -325,7 +335,7 @@ export async function mergeEvents(db: Database, a: string, b: string): Promise<s
   return keep;
 }
 
-const byPriority = (a: { sourceId: string; firstSeenAt: Date }, b: { sourceId: string; firstSeenAt: Date }) =>
+export const byPriority = (a: { sourceId: string; firstSeenAt: Date }, b: { sourceId: string; firstSeenAt: Date }) =>
   priority(a.sourceId) - priority(b.sourceId) || a.firstSeenAt.getTime() - b.firstSeenAt.getTime();
 
 /** The linked source with the best priority (earliest seen on a tie) owns the event's fields. */
