@@ -2,6 +2,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { normalizedEventSchema } from "@event-discovery/db/types";
+import { ADAPTERS } from "../src/adapters";
 import { uniqueByPerformance } from "../src/adapters/jsonld-venues";
 import { fromExtracted } from "../src/adapters/rendered-venues";
 import { PageRenderer } from "../src/lib/browser";
@@ -133,4 +134,9 @@ describe.skipIf(!process.env.RUN_BROWSER_TESTS)("headless rendering", () => {
   it("honours robots.txt", async () => {
     await expect(renderer.render(`${base}/private/x`)).rejects.toThrow(/robots/);
   });
+});
+
+it("leaves out sites whose terms forbid automated access", () => {
+  expect(Object.keys(ADAPTERS)).toContain("rendered-venues");
+  expect(Object.keys(ADAPTERS)).not.toContain("ensemble-arts");
 });

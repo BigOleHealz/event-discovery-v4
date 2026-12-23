@@ -1,7 +1,7 @@
 import { PageRenderer } from "../lib/browser";
 import { createHttpClient, type HttpClient } from "../lib/http";
 import { PHILLY_AEG_VENUES } from "../sources/philly-aeg";
-import { ENSEMBLE_ARTS, RENDERED_VENUES } from "../sources/philly-rendered";
+import { RENDERED_VENUES } from "../sources/philly-rendered";
 import { PHILLY_ROCKHOUSE_VENUES } from "../sources/philly-venues";
 import { aegVenuesAdapter } from "./aeg-venues";
 import { cityWinery } from "./city-winery";
@@ -29,6 +29,8 @@ export async function closeAdapters() {
 /**
  * Registered adapters, keyed by source id. Eventbrite, DICE, Luma and Visit
  * Philadelphia are deliberately absent until there is a decision on their terms.
+ * So is Ensemble Arts, whose terms forbid automated access (issue 105). If they agree, add
+ * `renderedVenuesAdapter("ensemble-arts", ENSEMBLE_ARTS, getRenderer)` to the list.
  */
 export const ADAPTERS: Record<string, SourceAdapter> = Object.fromEntries(
   [
@@ -38,7 +40,6 @@ export const ADAPTERS: Record<string, SourceAdapter> = Object.fromEntries(
     jsonldVenues,
     aegVenuesAdapter("axs-venues", PHILLY_AEG_VENUES),
     jsonLdVenuesAdapter("etix-venues", PHILLY_ROCKHOUSE_VENUES),
-    renderedVenuesAdapter("ensemble-arts", ENSEMBLE_ARTS, getRenderer),
     renderedVenuesAdapter("rendered-venues", RENDERED_VENUES, getRenderer),
     cityWinery,
     pennMuseum,

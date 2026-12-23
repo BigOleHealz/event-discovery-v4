@@ -11,7 +11,7 @@ export const SEED_SOURCES = [
   { id: "jsonld-venues", name: "Venue sites with schema.org Event JSON-LD", kind: "jsonld", enabled: true },
   { id: "etix-venues", name: "Rockhouse venue sites (Etix): JSON-LD on event pages", kind: "jsonld", enabled: true },
   { id: "axs-venues", name: "AEG Presents venue calendars (AXS)", kind: "api", enabled: true },
-  { id: "ensemble-arts", name: "Ensemble Arts Philly", kind: "stagehand", baseUrl: "https://www.ensembleartsphilly.org/tickets-and-events", enabled: true },
+  { id: "ensemble-arts", name: "Ensemble Arts Philly", kind: "stagehand", baseUrl: "https://www.ensembleartsphilly.org/tickets-and-events", enabled: false },
   { id: "city-winery", name: "City Winery Philadelphia", kind: "api", baseUrl: "https://citywinery.com/pages/events/philadelphia", enabled: true },
   { id: "penn-museum", name: "Penn Museum", kind: "html", baseUrl: "https://www.penn.museum/calendar", enabled: true },
   { id: "colonial-theatre", name: "The Colonial Theatre, Phoenixville", kind: "api", baseUrl: "https://thecolonialtheatre.com/full-calendar-of-events/", enabled: true },
