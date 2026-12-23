@@ -31,8 +31,8 @@ Daily limits there, set under Google Maps Platform > Quotas, keep both services 
 | Geocoding API requests | 300 a day | Place search fails, and the daily import, which shares it, skips events it can't locate |
 | Maps JavaScript API map loads | 300 a day | The map stops loading for everyone until the next day |
 
-A budget alert emails the billing admins at $5, $9 and $10 of spending in a month. It doesn't stop spending. It covers Geocoding,
-but its service list leaves out "Maps API", so it may not warn about map loads.
+A budget alert emails the billing admins at $5, $9 and $10 of spending in a month, across everything in the Google Cloud
+project. It doesn't stop spending.
 
 The live map uses the map ID "Event Discovery web" (JavaScript, vector), listed under Map Management.
 
