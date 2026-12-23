@@ -62,8 +62,9 @@ export default function PrivacyPage() {
           <li>the invites you create, and when they are shared, opened and accepted</li>
         </List>
         <p>
-          We use your picks and the events you mark to suggest events under &ldquo;For you&rdquo;, and invites to show
-          you how many friends opened them, accepted, and are going.
+          We use your picks and the events you mark to suggest events under &ldquo;For you&rdquo;. We also list the
+          events you mark under &ldquo;My events&rdquo;, which only you can see, and we use invites to show you how many
+          friends opened them, accepted, and are going.
         </p>
       </Section>
 

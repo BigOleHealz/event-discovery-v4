@@ -54,6 +54,9 @@ export function AccountMenu({ name, signInEnabled }: { name: string | null; sign
       {open && (
         <div className="absolute right-0 top-13 w-60 overflow-hidden rounded-xl border bg-white py-1 shadow-lg dark:bg-neutral-900">
           {name && <p className="truncate px-4 py-2 text-sm text-neutral-600 dark:text-neutral-400">{name}</p>}
+          <Link href="/my-events" className={ITEM} onClick={() => setOpen(false)}>
+            My events
+          </Link>
           <Link href="/invite" className={ITEM} onClick={() => setOpen(false)}>
             Invite friends
           </Link>
