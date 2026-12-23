@@ -8,6 +8,7 @@ import { EMAIL_NOT_CONFIGURED } from "@/lib/invite-links";
 import { getSessionUser } from "@/lib/invite-session";
 import { getInviteEvent, getInviteStats } from "@/lib/invites";
 import { InviteForm } from "./invite-form";
+import { PrivacyLink } from "./privacy-link";
 import { SignInToInvite } from "./sign-in-button";
 import { CARD, MUTED } from "./ui";
 
@@ -21,6 +22,7 @@ export default function InviteHome({ searchParams }: PageProps<"/invite">) {
       <Suspense fallback={<p className={`mt-4 text-sm ${MUTED}`}>Loading…</p>}>
         <Content searchParams={searchParams} />
       </Suspense>
+      <PrivacyLink />
     </main>
   );
 }
