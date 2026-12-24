@@ -5,9 +5,11 @@ name: Daily event import
 on:
   schedule:
     # Off the hour, because GitHub delays or drops runs at busy times.
-    - cron: "17 9 * * *" # UTC: 4:17 AM EST, 5:17 AM EDT
-    # Backup, because GitHub sometimes never starts one. Skipped when the first run worked.
-    - cron: "43 11 * * *" # UTC: 6:43 AM EST, 7:43 AM EDT
+    # In the first days GitHub started runs 5 hours or more late, or not at all, so there are
+    # three, early in the night. Once one has worked, the others that day are skipped.
+    - cron: "17 5 * * *" # UTC: 12:17 AM EST, 1:17 AM EDT
+    - cron: "43 7 * * *" # UTC: 2:43 AM EST, 3:43 AM EDT
+    - cron: "17 10 * * *" # UTC: 5:17 AM EST, 6:17 AM EDT
   workflow_dispatch:
     inputs:
       source:
