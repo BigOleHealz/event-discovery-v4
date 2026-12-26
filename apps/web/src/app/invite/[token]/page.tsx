@@ -20,6 +20,7 @@ import { getSessionUser } from "@/lib/invite-session";
 import { getInviteByToken, markOpened } from "@/lib/invites";
 import { isLinkPreview } from "@/lib/link-preview";
 import { CopyLinkButton } from "../copy-link";
+import { PrivacyLink } from "../privacy-link";
 import { MUTED } from "../ui";
 import { Accepted, FriendActions } from "./friend-actions";
 
@@ -169,6 +170,7 @@ function Actions({ children }: { children?: React.ReactNode }) {
       <Link href="/" className="flex min-h-11 items-center justify-center underline">
         See other events nearby
       </Link>
+      <PrivacyLink />
     </div>
   );
 }

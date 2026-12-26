@@ -21,6 +21,9 @@ export function HomeShell({ children }: { children: ReactNode }) {
           <Link href="/invite" className="whitespace-nowrap text-sm underline-offset-2 hover:underline">
             Invite friends
           </Link>
+          <Link href="/privacy" className="whitespace-nowrap text-sm underline-offset-2 hover:underline">
+            Privacy
+          </Link>
           <Suspense fallback={<span className="text-sm text-neutral-400">…</span>}>
             <UserMenu />
           </Suspense>

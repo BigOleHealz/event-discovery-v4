@@ -57,7 +57,7 @@ export function AccountMenu({ name, signInEnabled }: { name: string | null; sign
           <Link href="/my-events" className={ITEM} onClick={() => setOpen(false)}>
             My events
           </Link>
-          <Link href="/invite" className={ITEM}>
+          <Link href="/invite" className={ITEM} onClick={() => setOpen(false)}>
             Invite friends
           </Link>
           {name ? (
@@ -87,6 +87,9 @@ export function AccountMenu({ name, signInEnabled }: { name: string | null; sign
           ) : (
             <p className="px-4 py-2 text-sm text-neutral-600 dark:text-neutral-400">Google sign-in not configured</p>
           )}
+          <Link href="/privacy" className={ITEM} onClick={() => setOpen(false)}>
+            Privacy policy
+          </Link>
         </div>
       )}
     </div>
