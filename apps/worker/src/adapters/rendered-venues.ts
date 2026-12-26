@@ -64,7 +64,9 @@ export function renderedVenuesAdapter(
       }
       if (failures === venues.length) throw new Error("every venue page failed");
       if (needKey > 0 && needKey + failures === venues.length) {
-        throw new SourceSkipped(`pages have no JSON-LD and ANTHROPIC_API_KEY is not set${failures ? ` (${failures} also failed to load)` : ""}`);
+        // A page that broke is a failure to report, even when the rest only lack a key.
+        if (failures) throw new Error(`${failures} of ${venues.length} venue pages failed to load, and the rest need ANTHROPIC_API_KEY`);
+        throw new SourceSkipped("pages have no JSON-LD and ANTHROPIC_API_KEY is not set");
       }
     },
   };
