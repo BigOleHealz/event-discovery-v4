@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { normalizedEventSchema } from "@event-discovery/db/types";
 import { eventsFromPhilamoca } from "../src/adapters/philamoca";
 import { renderedVenuesAdapter } from "../src/adapters/rendered-venues";
-import type { AdapterContext } from "../src/adapters/types";
+import { type AdapterContext, SourceSkipped } from "../src/adapters/types";
 import { RENDERED_VENUES } from "../src/sources/philly-rendered";
 
 const html = readFileSync(new URL("./fixtures/philamoca.html", import.meta.url), "utf8");
@@ -56,5 +56,26 @@ describe("PhilaMOCA", () => {
     const out = [];
     for await (const e of adapter.fetchEvents({ id: "rendered-venues", name: "", baseUrl: null, config: {} }, ctx)) out.push(e);
     expect(out).toHaveLength(4);
+  });
+
+  it("fails the source when its page breaks and the other venues only lack a key", async () => {
+    const key = process.env.ANTHROPIC_API_KEY;
+    delete process.env.ANTHROPIC_API_KEY;
+    const ctx = {
+      signal: new AbortController().signal, now: new Date(), until: new Date(), log: () => {}, reportVenue: () => {}, reportUnread: () => {},
+      http: { text: async () => { throw new Error("fetch failed"); } },
+    } as unknown as AdapterContext;
+    const needsClaude = { ...venue, name: "Needs Claude", format: undefined };
+    const renderer = { render: async (url: string) => ({ url, html: "<p>Shows</p>", text: "Shows" }) } as never;
+    const read = async (venues: typeof RENDERED_VENUES) => {
+      for await (const _ of renderedVenuesAdapter("rendered-venues", venues, () => renderer)
+        .fetchEvents({ id: "rendered-venues", name: "", baseUrl: null, config: {} }, ctx)) { /* none expected */ }
+    };
+    try {
+      await expect(read([needsClaude, venue])).rejects.toThrow("1 of 2 venue pages failed to load");
+      await expect(read([needsClaude])).rejects.toThrow(SourceSkipped);
+    } finally {
+      if (key) process.env.ANTHROPIC_API_KEY = key;
+    }
   });
 });
